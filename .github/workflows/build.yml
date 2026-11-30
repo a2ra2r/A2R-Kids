@@ -196,9 +196,11 @@ jobs:
           print('assets OK', len(data), 'bytes')
           PYX
           # 2) المانيفست: من غير INTERNET خالص — مفيش حاجة بتخرج من الموبايل
+          #    الصلاحية الوحيدة: الحفظ في الاستوديو على أندرويد 9 وأقدم (على 10+ مش محتاجة صلاحية)
           cat > "$G/AndroidManifest.xml" <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.a2r.kids">
+              <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
               <application
                   android:label="A2R Kids"
                   android:icon="@mipmap/ic_launcher"
@@ -257,6 +259,8 @@ jobs:
           echo "$B" | grep -iE "^package:|sdkVersion|application-label:|uses-permission|native-code" || true
           echo "$B" | grep -qiE "^(min)?sdkVersion:'21'" || { echo "::error::minSdk مش 21"; exit 1; }
           echo "$B" | grep -q "android.permission.INTERNET" && { echo "::error::INTERNET permission موجودة!"; exit 1; } || true
+          PERMS=$(echo "$B" | grep -E "^uses-permission" | grep -vE "WRITE_EXTERNAL_STORAGE|READ_EXTERNAL_STORAGE" || true)
+          [ -z "$PERMS" ] || { echo "::error::فيه صلاحيات زيادة: $PERMS"; exit 1; }
           SZ=$(du -h A2R-Kids.apk | cut -f1)
           echo "### ✅ A2R Kids 1.0.$VC — الحجم $SZ — Android 5 وأحدث — من غير إنترنت" >> "$GITHUB_STEP_SUMMARY"
           echo "- توقيع الـ APK: \`$GOT\`" >> "$GITHUB_STEP_SUMMARY"
