@@ -1375,7 +1375,7 @@ class Home(a: MainActivity) : Screen(a) {
         // اللوجو
         val logo = Img.get("icon.webp")
         val ls = headH * 0.78f
-        if (logo != null) Img.drawCover(c, logo, RectF(W / 2f - ls / 2, headH * 0.1f, W / 2f + ls / 2, headH * 0.1f + ls), ls * 0.22f, p)
+        if (logo != null) { p.alpha = 255; Img.drawCover(c, logo, RectF(W / 2f - ls / 2, headH * 0.1f, W / 2f + ls / 2, headH * 0.1f + ls), ls * 0.22f, p) }
         // عدّاد النجوم + القفل
         val pill = min(headH * 0.34f, dp(46f)); starR.set(W - dp(10f) - pill * 2.4f, dp(10f), W - dp(10f), dp(10f) + pill)
         box(c, starR, K.WHITE); Sh.draw(c, Sh.STAR, RectF(starR.right - pill * 0.95f, starR.top + pill * 0.12f, starR.right - pill * 0.15f, starR.bottom - pill * 0.12f), K.GOLD)
@@ -1781,7 +1781,7 @@ class Board(a: MainActivity) : Screen(a) {
         } else {
             label(c, G.t("هي دي؟ اختاري ❓", "هو ده؟ اختار ❓"), W / 2f, H * 0.22f, dp(30f))
             for (i in 0 until 3) { val r = mRects[i]; val bounce = sin(magicT * 4f + i) * dp(4f); val rr = RectF(r); rr.offset(0f, bounce); drawThing(c, top3[i], rr); label(c, Things.AR[top3[i]], rr.centerX(), rr.bottom + dp(22f), dp(17f)) }
-            mNo.set(W * 0.22f, H * 0.72f, W * 0.78f, H * 0.72f + dp(62f)); box(c, mNo, K.PURPLE); label(c, "ارسمي تاني ✏️", mNo.centerX(), mNo.centerY(), dp(22f))
+            mNo.set(W * 0.22f, H * 0.72f, W * 0.78f, H * 0.72f + dp(62f)); box(c, mNo, K.PURPLE); label(c, G.t("ارسمي تاني ✏️", "ارسم تاني ✏️"), mNo.centerX(), mNo.centerY(), dp(22f))
             mOk.setEmpty()
         }
     }
@@ -2375,7 +2375,7 @@ class Cake(a: MainActivity) : Dress(a) {
         val mel = doubleArrayOf(392.0, 392.0, 440.0, 392.0, 523.25, 493.88, 392.0, 392.0, 440.0, 392.0, 587.33, 523.25)
         val dur = doubleArrayOf(0.3, 0.15, 0.45, 0.45, 0.45, 0.8, 0.3, 0.15, 0.45, 0.45, 0.45, 0.8)
         Snd.fx("bday") { val parts = ArrayList<ShortArray>(); for (i in mel.indices) { val d = dur[i]; parts.add(Snd.osc(d, { mel[i] }, { t -> min(1.0, t / 0.01) * exp(-t * 3.0) }, { ph -> sin(ph * 2 * PI) + 0.3 * sin(ph * 4 * PI) }, 0.4)) }; Snd.cat(*parts.toTypedArray()) }
-        later(4900) { candlesOut = true; Snd.swoosh(); a.fx.celebrate("كل سنة وانتي طيبة! 🎂", false); invalidate() }
+        later(4900) { candlesOut = true; Snd.swoosh(); a.fx.celebrate(G.t("كل سنة وانتي طيبة! 🎂", "كل سنة وانت طيب! 🎂"), false); invalidate() }
     }
     override fun touch(e: MotionEvent) {
         val fx = (e.x - stage.left) / stage.width(); val fy = (e.y - stage.top) / stage.height()
