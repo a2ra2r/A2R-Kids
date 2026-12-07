@@ -513,6 +513,13 @@ object Ico {
                 q.rr(12f, 53f, 47f, 88f, 8f, col); q.tx("٣", 29f, 71f, 24f, ink); q.ar(58f, 58f, 84f, 84f, 0f, 360f, 6f, ac) }
             "t_numorder" -> { for (i in 0 until 3) { val x = 8f + i * 28f
                     q.rr(x, 30f, x + 24f, 70f, 6f, if (i == 2) ac else col); q.tx(if (i == 0) "١" else if (i == 1) "٢" else "٣", x + 12f, 50f, 22f, ink) } }
+            "t_juice" -> { q.po(floatArrayOf(28f, 28f, 72f, 28f, 64f, 88f, 36f, 88f), col); q.ln(58f, 30f, 74f, 8f, 5f, ink); q.ci(50f, 62f, 12f, ac) }
+            "t_lettergap" -> { q.rr(8f, 30f, 56f, 70f, 8f, col); q.tx("ب", 32f, 50f, 22f, ink); q.rr(63f, 34f, 92f, 66f, 6f, ac) }
+            "t_wordpic" -> { q.rr(8f, 22f, 62f, 78f, 8f, col); q.po(floatArrayOf(16f, 70f, 32f, 42f, 48f, 70f), ac); q.po(floatArrayOf(68f, 42f, 78f, 42f, 90f, 28f, 90f, 74f, 78f, 60f, 68f, 60f), ink) }
+            "t_colshapes" -> { q.ci(38f, 44f, 22f, ac); q.rr(52f, 46f, 90f, 84f, 8f, col) }
+            "t_ennum" -> { q.tx("123", 50f, 50f, 30f, col) }
+            "t_enabc" -> { q.tx("ABC", 50f, 50f, 27f, col) }
+            "t_sort2" -> { q.rr(6f, 52f, 44f, 88f, 8f, col); q.rr(56f, 52f, 94f, 88f, 8f, ac); q.po(floatArrayOf(50f, 12f, 64f, 34f, 36f, 34f), ink) }
             else -> { q.ci(50f, 50f, 26f, col) }
         }
     }
@@ -1064,6 +1071,424 @@ class LudoGame(a: MainActivity) : Screen(a) {
     }
 }
 
+// ---------- عصير الفواكه ----------
+class JuiceGame(a: MainActivity) : Screen(a) {
+    override val title = "عصير الفواكه"
+    val FK = arrayOf("apple", "banana", "strawberry")
+    val FC = intArrayOf(0xFFFF5A5F.toInt(), 0xFFFFC83D.toInt(), 0xFFFF6FB5.toInt())
+    val order = ArrayList<Int>(); val made = ArrayList<Int>()
+    val tray = ArrayList<RectF>(); val cup = RectF(); val card = RectF()
+    val shake = FloatArray(3); var round = 0; var started = false; var won = false
+    override fun layout() {
+        if (W == 0) return
+        val m = dp(16f)
+        card.set(W / 2f - W * 0.28f, topH + dp(16f), W / 2f + W * 0.28f, topH + dp(16f) + W * 0.3f)
+        cup.set(W / 2f - W * 0.13f, card.bottom + dp(12f), W / 2f + W * 0.13f, card.bottom + dp(12f) + W * 0.24f)
+        tray.clear()
+        val tw = (W - m * 4f) / 3f
+        val ty = H - dp(26f) - tw
+        for (i in 0 until 3) { val x1 = W - m - i * (tw + m); tray.add(RectF(x1 - tw, ty, x1, ty + tw)) }
+        if (!started) { started = true; newRound() }
+    }
+    fun newRound() {
+        val p = listOf(0, 1, 2).shuffled(RND); order.clear(); order.add(p[0]); order.add(p[1])
+        made.clear(); won = false; round++; invalidate()
+        later(500) { Snd.say("f_juice"); later(900) { Snd.say("o_" + FK[order[0]]) } }
+    }
+    fun pic(c: Canvas, r: RectF, k: String, col: Int) {
+        box(c, r, col)
+        val i = r.width() * 0.1f
+        p.alpha = 255
+        Things.photoFor(k)?.let { Img.drawCover(c, it, RectF(r.left + i, r.top + i, r.right - i, r.bottom - i), r.width() * 0.12f, p) }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFFFE9D6.toInt(), 0xFFFFF3E0.toInt()); sparkleBg(c, 21L)
+        label(c, "اعمل العصير اللي في الكارت", W / 2f, topH + (H - topH) * 0.05f, dp(22f), K.PURPLE_D)
+        box(c, card, K.WHITE)
+        for (k in 0 until 2) {
+            val s = card.width() * 0.34f
+            val cx = card.centerX() + (1 - k) * (s * 0.62f)
+            val rr = RectF(cx - s / 2, card.centerY() - s / 2, cx + s / 2, card.centerY() + s / 2)
+            pic(c, rr, FK[order[k]], if (k < made.size) K.GOLD else FC[order[k]])
+        }
+        box(c, cup, K.WHITE)
+        val inner = RectF(cup.left + dp(6f), cup.top + dp(6f), cup.right - dp(6f), cup.bottom - dp(6f))
+        p.color = 0xFFFFE0B2.toInt(); c.drawRoundRect(inner, inner.width() * 0.2f, inner.width() * 0.2f, p)
+        for (k in made.indices) {
+            val r = inner.width() * 0.3f
+            p.color = FC[order[k]]
+            c.drawCircle(inner.centerX() + (k - (made.size - 1) / 2f) * r * 1.1f, inner.centerY(), r, p)
+        }
+        for (i in 0 until 3) {
+            val r = tray[i]
+            c.save(); c.translate(sin(shake[i] * 30f) * dp(7f) * shake[i], 0f)
+            pic(c, r, FK[i], FC[i])
+            c.restore()
+        }
+    }
+    override fun step(dt: Float): Boolean {
+        var any = false
+        for (i in 0 until 3) if (shake[i] > 0f) { shake[i] = max(0f, shake[i] - dt * 2f); any = true }
+        return any
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || won) return
+        val i = tray.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
+        if (order[made.size] == i) {
+            made.add(i); Snd.tap(620.0); Snd.say("o_" + FK[i]); invalidate()
+            if (made.size == 2) { won = true; later(400) { Snd.say("g_done"); a.fx.celebrate() }; later(3000) { newRound() } }
+        } else { shake[i] = 1f; Snd.boop(); startAnim(); later(500) { Snd.say("o_" + FK[order[made.size]]) } }
+    }
+}
+
+// ---------- الحرف الناقص ----------
+class LetterGap(a: MainActivity) : Screen(a) {
+    override val title = "الحرف الناقص"
+    val LETTERS = "ابتثجحخدذرزسشصضطظعغفقكلمنهوي"
+    val WORDS = arrayOf("باب", "قمر", "شمس", "بيت", "سمك", "ورد", "جمل", "عين", "نار", "فيل", "كتاب", "قلم", "تفاح", "حوت")
+    val tiles = ArrayList<RectF>(); val opts = ArrayList<RectF>()
+    val shake = FloatArray(3)
+    var word = ""; var gapI = 0; var choices = charArrayOf(' ', ' ', ' '); var won = false; var started = false
+    fun li(ch: Char): Int = LETTERS.indexOf(ch) + 1
+    override fun layout() {
+        if (W == 0) return
+        val n = word.length.coerceAtLeast(3)
+        val m = dp(14f); val tw = min((W - m * (n + 1)) / n, (H - topH) * 0.16f)
+        tiles.clear()
+        val y = topH + (H - topH) * 0.22f
+        for (i in 0 until n) { val x1 = W - m - i * (tw + m); tiles.add(RectF(x1 - tw, y, x1, y + tw)) }
+        opts.clear()
+        val ow = min((W - m * 4f) / 3f, (H - topH) * 0.2f)
+        val oy = topH + (H - topH) * 0.62f
+        for (i in 0 until 3) { val x1 = W - m - i * (ow + m); opts.add(RectF(x1 - ow, oy, x1, oy + ow)) }
+        if (!started) { started = true; newRound() }
+    }
+    fun newRound() {
+        word = WORDS.toList().pick(); gapI = rndi(word.length)
+        val right = word[gapI]
+        val pool = ArrayList<Char>()
+        for (ch in LETTERS) if (ch != right) pool.add(ch)
+        pool.shuffle(RND)
+        val c = arrayOf(pool[0], pool[1], right).toList().shuffled(RND).toCharArray()
+        choices = c; won = false; layout(); invalidate()
+        later(450) { Snd.say("q_tap") }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFE9F0FF.toInt(), K.BG); sparkleBg(c, 23L)
+        label(c, "كمّل الكلمة", W / 2f, topH + (H - topH) * 0.08f, dp(24f), K.PURPLE_D)
+        for (i in tiles.indices) {
+            val r = tiles[i]
+            if (i == gapI) {
+                box(c, r, K.GOLD)
+                if (won) label(c, word[i].toString(), r.centerX(), r.centerY(), r.height() * 0.62f, K.WHITE)
+                else label(c, "؟", r.centerX(), r.centerY(), r.height() * 0.6f, K.WHITE)
+            } else { box(c, r, K.PURPLE); label(c, word[i].toString(), r.centerX(), r.centerY(), r.height() * 0.62f, K.WHITE) }
+        }
+        for (i in 0 until 3) {
+            val r = opts[i]
+            c.save(); c.translate(sin(shake[i] * 30f) * dp(7f) * shake[i], 0f)
+            box(c, r, K.TEAL)
+            label(c, choices[i].toString(), r.centerX(), r.centerY(), r.height() * 0.6f, K.WHITE)
+            c.restore()
+        }
+    }
+    override fun step(dt: Float): Boolean {
+        var any = false
+        for (i in 0 until 3) if (shake[i] > 0f) { shake[i] = max(0f, shake[i] - dt * 2f); any = true }
+        return any
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || won) return
+        val i = opts.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
+        if (choices[i] == word[gapI]) {
+            won = true; Snd.say("l" + li(word[gapI])); invalidate()
+            later(500) { a.fx.celebrate() }
+            later(3200) { newRound() }
+        } else { shake[i] = 1f; Snd.boop(); startAnim(); later(500) { Snd.say("l" + li(word[gapI])) } }
+    }
+}
+
+// ---------- الكلمة والصورة ----------
+class WordPic(a: MainActivity) : Screen(a) {
+    override val title = "الكلمة والصورة"
+    val POOL = Things.KEYS.filter { it != "heart" }
+    val rects = ArrayList<RectF>(); val shake = FloatArray(3)
+    var pick3 = arrayOf("", "", ""); var target = 0; var won = false; var started = false
+    override fun layout() {
+        if (W == 0) return
+        val m = dp(14f); val cw = min((W - m * 4f) / 3f, (H - topH) * 0.34f)
+        rects.clear()
+        val y = topH + (H - topH) * 0.3f
+        for (i in 0 until 3) { val x1 = W - m - i * (cw + m); rects.add(RectF(x1 - cw, y, x1, y + cw)) }
+        if (!started) { started = true; newRound() }
+    }
+    fun newRound() {
+        val p = POOL.shuffled(RND); pick3 = arrayOf(p[0], p[1], p[2]); target = rndi(3); won = false; invalidate()
+        later(500) { Snd.say("o_" + pick3[target]) }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFE9FFF6.toInt(), K.BG); sparkleBg(c, 25L)
+        label(c, "دوس على الصورة اللي تسمعها", W / 2f, topH + (H - topH) * 0.1f, dp(22f), K.PURPLE_D)
+        for (i in 0 until 3) {
+            val r = rects[i]
+            c.save(); c.translate(sin(shake[i] * 30f) * dp(7f) * shake[i], 0f)
+            box(c, r, if (won && i == target) K.GOLD else K.WHITE)
+            val ins = r.width() * 0.08f
+            p.alpha = 255
+            Things.photoFor(pick3[i])?.let { Img.drawCover(c, it, RectF(r.left + ins, r.top + ins, r.right - ins, r.bottom - ins), r.width() * 0.12f, p) }
+            c.restore()
+        }
+    }
+    override fun step(dt: Float): Boolean {
+        var any = false
+        for (i in 0 until 3) if (shake[i] > 0f) { shake[i] = max(0f, shake[i] - dt * 2f); any = true }
+        return any
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || won) return
+        val i = rects.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
+        if (i == target) { won = true; Snd.ding(); invalidate(); later(500) { a.fx.celebrate() }; later(3000) { newRound() } }
+        else { shake[i] = 1f; Snd.boop(); startAnim(); later(500) { Snd.say("o_" + pick3[target]) } }
+    }
+}
+
+// ---------- الأشكال الملوّنة ----------
+class ColShapes(a: MainActivity) : Screen(a) {
+    override val title = "الأشكال الملوّنة"
+    val SN = arrayOf("circle", "square", "triangle", "star", "heart")
+    val SK = intArrayOf(Sh.CIRCLE, Sh.SQUARE, Sh.TRIANGLE, Sh.STAR, Sh.HEART)
+    val CN = arrayOf("red", "blue", "green", "yellow", "pink", "purple", "orange")
+    val CC = intArrayOf(0xFFFF3B5C.toInt(), 0xFF3D8BFF.toInt(), 0xFF4CC93F.toInt(), 0xFFFFD43B.toInt(), 0xFFFF6FB5.toInt(), 0xFF8E5CFF.toInt(), 0xFFFF8A3D.toInt())
+    val rects = ArrayList<RectF>(); val shake = FloatArray(4)
+    val opt = IntArray(4); var target = 0; var won = false; var started = false
+    override fun layout() {
+        if (W == 0) return
+        val m = dp(14f); val cw = min((W - m * 3f) / 2f, (H - topH) * 0.28f)
+        rects.clear()
+        val y0 = topH + (H - topH) * 0.24f
+        for (i in 0 until 4) {
+            val c0 = i % 2; val r0 = i / 2
+            val x1 = W - m - c0 * (cw + m); val y = y0 + r0 * (cw + m)
+            rects.add(RectF(x1 - cw, y, x1, y + cw))
+        }
+        if (!started) { started = true; newRound() }
+    }
+    fun newRound() {
+        val sh = rndi(SN.size); val co = rndi(CN.size)
+        val t = sh * 100 + co
+        val set = HashSet<Int>(); set.add(t)
+        while (set.size < 4) { val s2 = rndi(SN.size); val c2 = rndi(CN.size); set.add(s2 * 100 + c2) }
+        val l = set.toList().shuffled(RND)
+        for (i in 0 until 4) opt[i] = l[i]
+        target = opt.indexOf(t); won = false; invalidate()
+        later(500) { Snd.say("cs_" + SN[sh] + "_" + CN[co]) }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFFFF0F7.toInt(), 0xFFE9DDFF.toInt()); sparkleBg(c, 27L)
+        label(c, "دوس على الشكل اللي تسمعه", W / 2f, topH + (H - topH) * 0.08f, dp(22f), K.PURPLE_D)
+        for (i in 0 until 4) {
+            val r = rects[i]
+            c.save(); c.translate(sin(shake[i] * 30f) * dp(7f) * shake[i], 0f)
+            box(c, r, K.WHITE)
+            val sh = opt[i] / 100; val co = opt[i] % 100
+            val s = r.width() * 0.3f
+            Sh.draw(c, SK[sh], RectF(r.centerX() - s, r.centerY() - s, r.centerX() + s, r.centerY() + s), CC[co])
+            if (won && i == target) Sh.draw(c, Sh.STAR, RectF(r.right - r.width() * 0.28f, r.top + r.height() * 0.06f, r.right - r.width() * 0.08f, r.top + r.height() * 0.26f), K.GOLD)
+            c.restore()
+        }
+    }
+    override fun step(dt: Float): Boolean {
+        var any = false
+        for (i in 0 until 4) if (shake[i] > 0f) { shake[i] = max(0f, shake[i] - dt * 2f); any = true }
+        return any
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || won) return
+        val i = rects.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
+        if (i == target) { won = true; Snd.ding(); invalidate(); later(500) { a.fx.celebrate() }; later(3000) { newRound() } }
+        else {
+            shake[i] = 1f; Snd.boop(); startAnim()
+            val sh = opt[target] / 100; val co = opt[target] % 100
+            later(500) { Snd.say("cs_" + SN[sh] + "_" + CN[co]) }
+        }
+    }
+}
+
+// ---------- الأرقام بالإنجليزي ----------
+class EnNum(a: MainActivity) : Screen(a) {
+    override val title = "الأرقام بالإنجليزي"
+    val rects = ArrayList<RectF>(); val shake = FloatArray(4)
+    val opt = IntArray(4); var target = 0; var won = false; var started = false
+    override fun layout() {
+        if (W == 0) return
+        val m = dp(14f); val cw = min((W - m * 3f) / 2f, (H - topH) * 0.26f)
+        rects.clear()
+        val y0 = topH + (H - topH) * 0.26f
+        for (i in 0 until 4) {
+            val c0 = i % 2; val r0 = i / 2
+            val x1 = W - m - c0 * (cw + m); val y = y0 + r0 * (cw + m)
+            rects.add(RectF(x1 - cw, y, x1, y + cw))
+        }
+        if (!started) { started = true; newRound() }
+    }
+    fun newRound() {
+        val t = 1 + rndi(10)
+        val set = HashSet<Int>(); set.add(t)
+        while (set.size < 4) set.add(1 + rndi(10))
+        val l = set.toList().shuffled(RND)
+        for (i in 0 until 4) opt[i] = l[i]
+        target = opt.indexOf(t); won = false; invalidate()
+        later(500) { Snd.say("en_n" + t) }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFE9F0FF.toInt(), 0xFFFFF0F7.toInt()); sparkleBg(c, 29L)
+        label(c, "اسمع الرقم ودوس عليه", W / 2f, topH + (H - topH) * 0.1f, dp(22f), K.PURPLE_D)
+        for (i in 0 until 4) {
+            val r = rects[i]
+            c.save(); c.translate(sin(shake[i] * 30f) * dp(7f) * shake[i], 0f)
+            box(c, r, if (won && i == target) K.GOLD else 0xFF3D8BFF.toInt())
+            label(c, opt[i].toString(), r.centerX(), r.centerY(), r.height() * 0.5f, K.WHITE)
+            c.restore()
+        }
+    }
+    override fun step(dt: Float): Boolean {
+        var any = false
+        for (i in 0 until 4) if (shake[i] > 0f) { shake[i] = max(0f, shake[i] - dt * 2f); any = true }
+        return any
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || won) return
+        val i = rects.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
+        if (i == target) { won = true; Snd.ding(); invalidate(); later(500) { a.fx.celebrate() }; later(3000) { newRound() } }
+        else { shake[i] = 1f; Snd.boop(); startAnim(); later(500) { Snd.say("en_n" + opt[target]) } }
+    }
+}
+
+// ---------- حروف إنجليزي ----------
+class EnAbc(a: MainActivity) : Screen(a) {
+    override val title = "حروف إنجليزي"
+    val ABC = "abcdefghijklmnopqrstuvwxyz"
+    val rects = ArrayList<RectF>(); val shake = FloatArray(4)
+    val opt = arrayOf("a", "b", "c", "d"); var target = 0; var won = false; var started = false
+    override fun layout() {
+        if (W == 0) return
+        val m = dp(14f); val cw = min((W - m * 3f) / 2f, (H - topH) * 0.26f)
+        rects.clear()
+        val y0 = topH + (H - topH) * 0.26f
+        for (i in 0 until 4) {
+            val c0 = i % 2; val r0 = i / 2
+            val x1 = W - m - c0 * (cw + m); val y = y0 + r0 * (cw + m)
+            rects.add(RectF(x1 - cw, y, x1, y + cw))
+        }
+        if (!started) { started = true; newRound() }
+    }
+    fun newRound() {
+        val t = rndi(26)
+        val set = HashSet<Int>(); set.add(t)
+        while (set.size < 4) set.add(rndi(26))
+        val l = set.toList().shuffled(RND)
+        for (i in 0 until 4) opt[i] = ABC[l[i]].toString()
+        target = opt.indexOf(ABC[t].toString()); won = false; invalidate()
+        later(500) { Snd.say("en_" + ABC[t]) }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFFFF3E0.toInt(), 0xFFE9FFF6.toInt()); sparkleBg(c, 31L)
+        label(c, "اسمع الحرف ودوس عليه", W / 2f, topH + (H - topH) * 0.1f, dp(22f), K.PURPLE_D)
+        for (i in 0 until 4) {
+            val r = rects[i]
+            c.save(); c.translate(sin(shake[i] * 30f) * dp(7f) * shake[i], 0f)
+            box(c, r, if (won && i == target) K.GOLD else K.PURPLE)
+            label(c, opt[i].uppercase(Locale.US), r.centerX(), r.centerY(), r.height() * 0.52f, K.WHITE)
+            c.restore()
+        }
+    }
+    override fun step(dt: Float): Boolean {
+        var any = false
+        for (i in 0 until 4) if (shake[i] > 0f) { shake[i] = max(0f, shake[i] - dt * 2f); any = true }
+        return any
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || won) return
+        val i = rects.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
+        if (i == target) { won = true; Snd.ding(); invalidate(); later(500) { a.fx.celebrate() }; later(3000) { newRound() } }
+        else { shake[i] = 1f; Snd.boop(); startAnim(); later(500) { Snd.say("en_" + opt[target]) } }
+    }
+}
+
+// ---------- فين مكانه؟ ----------
+class SortBin(a: MainActivity) : Screen(a) {
+    override val title = "فين مكانه؟"
+    val AN = arrayOf("cat", "dog", "duck", "elephant")
+    val VH = arrayOf("car", "sailboat", "hot_air_balloon")
+    val binA = RectF(); val binB = RectF()
+    val cards = ArrayList<RectF>(); val keys = ArrayList<String>(); val isAnimal = ArrayList<Boolean>()
+    var sel = -1; var placed = 0; val shake = FloatArray(8); var started = false
+    override fun layout() {
+        if (W == 0) return
+        val m = dp(14f); val bw = (W - m * 3f) / 2f; val bh = (H - topH) * 0.2f
+        val by = topH + dp(20f)
+        binA.set(W - m - bw, by, W - m, by + bh)
+        binB.set(m, by, m + bw, by + bh)
+        cards.clear()
+        val cw = (W - m * 4f) / 3f
+        val y0 = by + bh + dp(26f)
+        for (i in 0 until 6) {
+            val c0 = i % 3; val r0 = i / 3
+            val x1 = W - m - c0 * (cw + m)
+            val y = y0 + r0 * (cw + m)
+            cards.add(RectF(x1 - cw, y, x1, y + cw))
+        }
+        if (!started) { started = true; newRound() }
+    }
+    fun newRound() {
+        keys.clear(); isAnimal.clear()
+        val a = AN.toList().shuffled(RND).take(3); val v = VH.toList().shuffled(RND).take(3)
+        val all = ArrayList<String>(); all.addAll(a); all.addAll(v); all.shuffle(RND)
+        for (k in all) { keys.add(k); isAnimal.add(a.contains(k)) }
+        sel = -1; placed = 0; invalidate()
+        later(500) { Snd.say("q_tap") }
+    }
+    fun pic(c: Canvas, r: RectF, k: String, col: Int) {
+        box(c, r, col)
+        val i = r.width() * 0.08f
+        p.alpha = 255
+        Things.photoFor(k)?.let { Img.drawCover(c, it, RectF(r.left + i, r.top + i, r.right - i, r.bottom - i), r.width() * 0.12f, p) }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFE9FFF6.toInt(), 0xFFE9F0FF.toInt()); sparkleBg(c, 33L)
+        label(c, "حط كل صورة في مكانها", W / 2f, topH + (H - topH) * 0.02f, dp(20f), K.PURPLE_D)
+        box(c, binA, 0xFF4CC93F.toInt())
+        label(c, "حيوانات", binA.centerX(), binA.centerY(), binA.height() * 0.3f, K.WHITE)
+        box(c, binB, 0xFF3D8BFF.toInt())
+        label(c, "مواصلات", binB.centerX(), binB.centerY(), binB.height() * 0.3f, K.WHITE)
+        for (i in keys.indices) {
+            val r = cards[i]
+            c.save(); c.translate(sin(shake[i] * 30f) * dp(7f) * shake[i], 0f)
+            if (i == sel) c.scale(1.06f, 1.06f, r.centerX(), r.centerY())
+            pic(c, r, keys[i], if (i == sel) K.GOLD else K.WHITE)
+            c.restore()
+        }
+    }
+    override fun step(dt: Float): Boolean {
+        var any = false
+        for (i in 0 until 8) if (shake[i] > 0f) { shake[i] = max(0f, shake[i] - dt * 2f); any = true }
+        return any
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN) return
+        val i = cards.indexOfFirst { it.contains(e.x, e.y) }
+        if (i >= 0 && i < keys.size) { sel = i; Snd.tap(600.0); Snd.say("o_" + keys[i]); invalidate(); return }
+        if (sel < 0) return
+        val toAnimal = binA.contains(e.x, e.y)
+        val toVehicle = binB.contains(e.x, e.y)
+        if (!toAnimal && !toVehicle) return
+        if ((toAnimal && isAnimal[sel]) || (toVehicle && !isAnimal[sel])) {
+            Snd.ding(); keys.removeAt(sel); isAnimal.removeAt(sel); sel = -1; placed++; layout(); invalidate()
+            if (keys.isEmpty()) { later(400) { a.fx.celebrate() }; later(3000) { newRound() } }
+        } else { shake[sel] = 1f; Snd.boop(); startAnim() }
+    }
+}
+
 // ====================== أساس الشاشات ======================
 class Btn(var draw: (Canvas, RectF, Btn) -> Unit, val on: () -> Unit) {
     val r = RectF(); var visible = true; var sel = false; var down = false
@@ -1314,7 +1739,7 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("سباق العربيات", "t_race", "", 0xFFFF7A7A.toInt(), minAge = 1) { RaceGame(it) },
         Tile("صياد السمك", "t_fish", "", 0xFF6ED3FF.toInt()) { FishGame(it) },
         Tile("برج المكعبات", "t_tower", "", 0xFFFF9E3D.toInt()) { TowerGame(it) },
-        Tile("لعبة لايدو", "t_ludo", "", 0xFFE86ABE.toInt(), minAge = 3) { LudoGame(it) },
+        Tile("لعبة لايدو", "t_ludo", "", 0xFFE86ABE.toInt(), minAge = 1) { LudoGame(it) },
         Tile("فرقعي البلالين", "t_balloons", "🎈", 0xFFFF5C8A.toInt(), bname = "فرقع البلالين") { Balloons(it) },
         Tile("صندوق الفقاقيع", "t_bubbles", "#bubbles", 0xFF5CD6FF.toInt()) { PopIt(it) },
         Tile("أصوات الحيوانات", "t_animals", "🐮", 0xFFFFB067.toInt()) { Animals(it) },
@@ -4493,13 +4918,20 @@ class GamesHub(a: MainActivity) : Screen(a) {
         GM("صوت الحرف", "🔊", 0xFFFF8AD8.toInt(), 1, ik = "t_sound") { SoundGame(it) },
         GM("ورشة الميكانيكي", "🔧", 0xFFFFB067.toInt(), 1, ik = "t_mech") { MechGame(it) },
         GM("عيادة الحيوانات", "🏥", 0xFFFF7A7A.toInt(), 1, ik = "t_clinic") { ClinicGame(it) },
-        GM("الطقس والملابس", "☀️", 0xFF6ED3FF.toInt(), 2, ik = "t_weather") { WeatherGame(it) }
+        GM("الطقس والملابس", "☀️", 0xFF6ED3FF.toInt(), 2, ik = "t_weather") { WeatherGame(it) },
+        GM("عصير الفواكه", "🥤", 0xFFFF8A3D.toInt(), 0, ik = "t_juice") { JuiceGame(it) },
+        GM("الحرف الناقص", "🔤", 0xFF8E7CFF.toInt(), 1, ik = "t_lettergap") { LetterGap(it) },
+        GM("الكلمة والصورة", "🖼️", 0xFF2EC4B6.toInt(), 0, ik = "t_wordpic") { WordPic(it) },
+        GM("الأشكال الملوّنة", "🔺", 0xFFFF6FB5.toInt(), 0, ik = "t_colshapes") { ColShapes(it) },
+        GM("الأرقام بالإنجليزي", "🔵", 0xFF6FA8FF.toInt(), 1, ik = "t_ennum") { EnNum(it) },
+        GM("حروف إنجليزي", "🟢", 0xFF7BD148.toInt(), 1, ik = "t_enabc") { EnAbc(it) },
+        GM("فين مكانه؟", "📦", 0xFFFFB067.toInt(), 0, ik = "t_sort2") { SortBin(it) }
     )
     val rects = ArrayList<RectF>(); var downI = -1
     fun shownG(): List<GM> = games.filter { G.age >= it.minAge }
     override fun layout() {
         if (W == 0) return
-        val cols = if (W > H) 4 else 2; val rowsN = (shownG().size + cols - 1) / cols; val g = dp(12f)
+        val cols = if (W > H) 4 else if (shownG().size > 12) 3 else 2; val rowsN = (shownG().size + cols - 1) / cols; val g = dp(12f)
         val availH = H - topH - g * (rowsN + 1); val tw = (W - g * (cols + 1)) / cols
         val th = min(tw * 0.95f, availH / rowsN)
         rects.clear()
