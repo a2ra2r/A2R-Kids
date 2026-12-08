@@ -1590,6 +1590,7 @@ abstract class Screen(val a: MainActivity) : View(a) {
     val home = Btn({ c, r, b -> box(c, r, K.PURPLE, b.sel); Ic.draw(c, "home", RectF(r.centerX() - min(r.width(), r.height()) * 0.3f, r.centerY() - min(r.width(), r.height()) * 0.3f, r.centerX() + min(r.width(), r.height()) * 0.3f, r.centerY() + min(r.width(), r.height()) * 0.3f)) }) { a.goHome() }
     val speak = Btn({ c, r, b -> box(c, r, K.PINK, b.sel); Ic.draw(c, "speaker", RectF(r.centerX() - min(r.width(), r.height()) * 0.3f, r.centerY() - min(r.width(), r.height()) * 0.3f, r.centerX() + min(r.width(), r.height()) * 0.3f, r.centerY() + min(r.width(), r.height()) * 0.3f)) }) { if (titleKey.isNotEmpty()) Snd.say(titleKey) }
 
+    var errTxt: String? = null
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
         W = w; H = h; topH = min(h * 0.095f, dp(68f)).coerceAtLeast(dp(48f))
         val m = topH * 0.12f
@@ -1597,17 +1598,39 @@ abstract class Screen(val a: MainActivity) : View(a) {
         speak.r.set(m, m, topH * 1.15f, topH - m)
         if (!btns.contains(home)) btns.add(home)
         if (titleKey.isNotEmpty() && !btns.contains(speak)) btns.add(speak)
-        layout()
+        try { layout() } catch (t: Throwable) { fail("layout", t) }
+    }
+    /** v13: أي خطأ في الرسم أو التخطيط بيتكتب في ملف ويظهر على الشاشة بدل ما التطبيق يقفل */
+    fun fail(where: String, t: Throwable) {
+        Diag.err(where + ":" + javaClass.simpleName, t)
+        errTxt = t.javaClass.name + ": " + (t.message ?: "")
+        try { invalidate() } catch (_: Throwable) { }
+    }
+    fun drawErr(c: Canvas) {
+        c.drawColor(0xFFFFF3F3.toInt())
+        val s = errTxt ?: return
+        tp.color = 0xFFB00020.toInt(); tp.textSize = dp(15f)
+        val lines = ArrayList<String>(); var cur = ""
+        for (ch in s) { cur += ch; if (cur.length >= 32) { lines.add(cur); cur = "" } }
+        if (cur.isNotEmpty()) lines.add(cur)
+        var y = topH + dp(70f)
+        for (l in lines) { if (y > H - dp(30f)) break; c.drawText(l, W / 2f, y, tp); y += dp(26f) }
     }
     open fun layout() {}
     abstract fun paint(c: Canvas)
     open fun paintOver(c: Canvas) {}
     override fun onDraw(c: Canvas) {
-        c.drawColor(bg)
-        paint(c)
-        if (title.isNotEmpty()) { tp.color = K.onBg(); tp.textSize = topH * 0.4f; c.drawText(title, W / 2f, topH * 0.63f, tp) }
-        for (b in btns) if (b.visible) drawBtn(c, b)
-        paintOver(c)
+        try {
+            if (errTxt != null) { drawErr(c); return }
+            c.drawColor(bg)
+            paint(c)
+            if (title.isNotEmpty()) { tp.color = K.onBg(); tp.textSize = topH * 0.4f; c.drawText(title, W / 2f, topH * 0.63f, tp) }
+            for (b in btns) if (b.visible) drawBtn(c, b)
+            paintOver(c)
+        } catch (t: Throwable) {
+            fail("draw", t)
+            try { drawErr(c) } catch (_: Throwable) { }
+        }
     }
     fun drawBtn(c: Canvas, b: Btn) {
         if (b.down) { c.save(); c.scale(0.9f, 0.9f, b.r.centerX(), b.r.centerY()); b.draw(c, b.r, b); c.restore() } else b.draw(c, b.r, b)
@@ -1744,6 +1767,82 @@ class Fx(ctx: Context) : View(ctx) {
 }
 
 // ====================== النشاط الرئيسي ======================
+
+// ====================== v13: تشخيص الأخطاء ======================
+object Diag {
+    private var f: File? = null
+    private val mem = ArrayList<String>()
+    private var lastMsg = ""; private var lastAt = 0L; private var hits = 0
+    @Volatile var screen = ""
+    private var lastBeat = 0L
+    private var stuckDone = false
+    private var started = false
+    @Volatile var active = false
+
+    fun install(ctx: Context) {
+        try { f = File(ctx.filesDir, "a2r_last_error.txt") } catch (_: Throwable) { }
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            try { write("CRASH in thread " + t.name + "\n" + info() + "\n" + android.util.Log.getStackTraceString(e)) } catch (_: Throwable) { }
+            if (prev != null) prev.uncaughtException(t, e)
+        }
+        if (started) return
+        started = true
+        val h = Handler(Looper.getMainLooper())
+        Thread {
+            while (true) {
+                try { Thread.sleep(1000) } catch (_: Throwable) { }
+                try { h.post { lastBeat = SystemClock.uptimeMillis() } } catch (_: Throwable) { }
+                val now = SystemClock.uptimeMillis()
+                if (lastBeat == 0L || !active) { lastBeat = now; stuckDone = false }
+                sample()
+                if (!stuckDone && now - lastBeat > 6000) {
+                    stuckDone = true
+                    write("UI STUCK: no UI response for " + (now - lastBeat) + "ms\n" + info() + "\n" + mainStack())
+                }
+                if (stuckDone && now - lastBeat > 20000) { try { android.os.Process.killProcess(android.os.Process.myPid()) } catch (_: Throwable) { } }
+            }
+        }.apply { isDaemon = true; name = "a2r-diag" }.start()
+    }
+    private fun sample() {
+        try {
+            val r = Runtime.getRuntime()
+            mem.add(((r.totalMemory() - r.freeMemory()) / 1048576).toString() + "/" + (r.maxMemory() / 1048576) + "MB")
+            while (mem.size > 6) mem.removeAt(0)
+        } catch (_: Throwable) { }
+    }
+    private fun info(): String = "screen=" + screen + "  mem=" + mem.joinToString(",")
+    private fun mainStack(): String {
+        return try {
+            val sb = StringBuilder(); val st = Looper.getMainLooper().thread.stackTrace
+            for (i in 0 until min(st.size, 12)) sb.append("  at ").append(st[i]).append("\n")
+            sb.toString()
+        } catch (_: Throwable) { "" }
+    }
+    fun err(where: String, e: Throwable) {
+        try {
+            val now = SystemClock.uptimeMillis()
+            val m = where + ": " + e.javaClass.name + ": " + (e.message ?: "")
+            if (m == lastMsg && now - lastAt < 4000) return
+            lastMsg = m; lastAt = now; hits++
+            if (hits > 4) return
+            write("ERROR in " + where + "\n" + info() + "\n" + android.util.Log.getStackTraceString(e))
+        } catch (_: Throwable) { }
+    }
+    private fun write(t: String) {
+        try { f?.writeText(t + "\n", Charsets.UTF_8) } catch (_: Throwable) { }
+    }
+    fun take(): String? {
+        return try { val ff = f ?: return null; if (!ff.exists()) return null; val t = ff.readText(Charsets.UTF_8); if (t.isBlank()) null else t } catch (_: Throwable) { null }
+    }
+    fun clear() { try { f?.delete() } catch (_: Throwable) { } }
+    fun short(t: String): String {
+        val l = t.split("\n"); val sb = StringBuilder()
+        for (i in 0 until min(l.size, 7)) sb.append(l[i]).append("\n")
+        return sb.toString().trim()
+    }
+}
+
 class MainActivity : Activity() {
     lateinit var root: FrameLayout
     lateinit var fx: Fx
@@ -1770,14 +1869,17 @@ class MainActivity : Activity() {
         Snd.am = assets; Img.am = assets; Stars.sp = prefs; Snd.girl = prefs.getBoolean("girl", true)
         G.girl = Snd.girl; G.age = prefs.getInt("age", 1)
         Tts.init(this)
+        Diag.install(this)
         root = FrameLayout(this); fx = Fx(this)
         setContentView(root)
         K.theme = prefs.getInt("theme", 0)
         goHome()
+        root.post { showDiag(null) }
         if (!prefs.getBoolean("started", false)) root.postDelayed({ show(SettingsScreen(this, true)) }, 60)
         if (locked) root.postDelayed({ try { startLockTask() } catch (_: Throwable) { } }, 800)
     }
     fun show(s: Screen) {
+        Diag.screen = s.javaClass.simpleName
         scroll?.let { homeScroll = it.scrollY }
         cur?.close(); root.removeAllViews(); scroll = null
         if (s is Home) {
@@ -1789,14 +1891,37 @@ class MainActivity : Activity() {
         cur = s
     }
     fun goHome() { show(Home(this)) }
+    /** v13: لو شاشة وقعت وهي بتتبني، نعرض الخطأ بدل ما التطبيق يقفل */
+    fun openTile(f: () -> Screen) {
+        try { show(f()) } catch (t: Throwable) { Diag.err("open", t); showDiag(t) }
+    }
+    fun showDiag(t: Throwable?) {
+        val s = if (t != null) Diag.short(t.javaClass.name + ": " + (t.message ?: "") + "\n" + android.util.Log.getStackTraceString(t)) else Diag.take() ?: return
+        try {
+            val d = android.app.AlertDialog.Builder(this)
+                .setTitle("تقرير خطأ")
+                .setMessage(s)
+                .setPositiveButton("نسخ") { _, _ -> copyDiag(s) }
+                .setNegativeButton("تمام", null)
+                .create()
+            d.show()
+            if (t == null) Diag.clear()
+        } catch (_: Throwable) { }
+    }
+    private fun copyDiag(s: String) {
+        try {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("A2R", s))
+        } catch (_: Throwable) { }
+    }
     @Deprecated("") override fun onBackPressed() {
         val c = cur
         if (c == null || c is Home) { if (locked) { Snd.boop(); fx.celebrate("🔒 القفل شغّال", false, false) } else super.onBackPressed() }
         else if (!c.onBack()) goHome()
     }
-    override fun onPause() { super.onPause(); Snd.stopVoice() }
+    override fun onPause() { super.onPause(); Diag.active = false; Snd.stopVoice() }
     override fun onDestroy() { Tts.shutdown(); super.onDestroy() }
-    override fun onResume() { super.onResume(); Gal.resume(this) }
+    override fun onResume() { super.onResume(); Diag.active = true; Gal.resume(this) }
 }
 
 // ====================== الشاشة الرئيسية ======================
@@ -1952,7 +2077,7 @@ class Home(a: MainActivity) : Screen(a) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downI = rects.indexOfFirst { it.contains(e.x, e.y) }; dx = e.x; dy = e.y; invalidate() }
             MotionEvent.ACTION_MOVE -> if (downI >= 0 && hypot(e.x - dx, e.y - dy) > dp(16f)) { downI = -1; invalidate() }
-            MotionEvent.ACTION_UP -> { val i = downI; downI = -1; invalidate(); if (i >= 0 && rects[i].contains(e.x, e.y)) { Snd.click(); Snd.say(shown[i].key); a.show(shown[i].make(a)) } }
+            MotionEvent.ACTION_UP -> { val i = downI; downI = -1; invalidate(); if (i >= 0 && rects[i].contains(e.x, e.y)) { Snd.click(); Snd.say(shown[i].key); a.openTile { shown[i].make(a) } } }
             MotionEvent.ACTION_CANCEL -> { downI = -1; invalidate() }
         }
     }
