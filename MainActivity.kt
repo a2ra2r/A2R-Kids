@@ -1774,36 +1774,47 @@ object Diag {
     private val mem = ArrayList<String>()
     private var lastMsg = ""; private var lastAt = 0L; private var hits = 0
     @Volatile var screen = ""
-    private var lastBeat = 0L
     private var stuckDone = false
     private var started = false
     @Volatile var active = false
+    private var ping = 0
+    @Volatile private var ack = 0
+    private var lf: File? = null
+    private var ver = ""
+    private val LOGMAX = 200 * 1024
 
     fun install(ctx: Context) {
         try { f = File(ctx.filesDir, "a2r_last_error.txt") } catch (_: Throwable) { }
+        try { lf = File(ctx.filesDir, "a2r_log.txt") } catch (_: Throwable) { }
+        try { ver = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: "" } catch (_: Throwable) { }
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { t, e ->
             try { write("CRASH in thread " + t.name + "\n" + info() + "\n" + android.util.Log.getStackTraceString(e)) } catch (_: Throwable) { }
+            try { logErr("CRASH " + t.name, e) } catch (_: Throwable) { }
             if (prev != null) prev.uncaughtException(t, e)
         }
         if (started) return
         started = true
         val h = Handler(Looper.getMainLooper())
+        // v15: المراقب بقى بيعدّ نبضات مش ساعة. كل ثانية بيسأل الواجهة ترد؛ لو ٣ ردود ورا بعض مجتش يبقى الواجهة واقفة فعلاً.
+        // والأهم: لو التطبيق راح ورا (أو الموبايل قفل شاشته) العدّاد بيتبصفّر، فمفيش إنذار كدب زي v13.
         Thread {
             while (true) {
                 try { Thread.sleep(1000) } catch (_: Throwable) { }
-                try { h.post { lastBeat = SystemClock.uptimeMillis() } } catch (_: Throwable) { }
-                val now = SystemClock.uptimeMillis()
-                if (lastBeat == 0L || !active) { lastBeat = now; stuckDone = false }
+                if (!active) { ack = ping; stuckDone = false; continue }
+                ping++
+                try { h.post { ack = ping } } catch (_: Throwable) { }
                 sample()
-                if (!stuckDone && now - lastBeat > 6000) {
+                if (!stuckDone && ping - ack >= 3) {
                     stuckDone = true
-                    write("UI STUCK: no UI response for " + (now - lastBeat) + "ms\n" + info() + "\n" + mainStack())
+                    write("UI STUCK: main thread did not answer " + (ping - ack) + " times in a row\n" + info() + "\n" + mainStack())
                 }
-                if (stuckDone && now - lastBeat > 20000) { try { android.os.Process.killProcess(android.os.Process.myPid()) } catch (_: Throwable) { } }
             }
         }.apply { isDaemon = true; name = "a2r-diag" }.start()
+        logInfo("start")
     }
+    fun onResume() { active = true; ack = ping; stuckDone = false }
+    fun onPause() { active = false }
     private fun sample() {
         try {
             val r = Runtime.getRuntime()
@@ -1827,6 +1838,7 @@ object Diag {
             lastMsg = m; lastAt = now; hits++
             if (hits > 4) return
             write("ERROR in " + where + "\n" + info() + "\n" + android.util.Log.getStackTraceString(e))
+            logErr(where, e)
         } catch (_: Throwable) { }
     }
     private fun write(t: String) {
@@ -1836,6 +1848,33 @@ object Diag {
         return try { val ff = f ?: return null; if (!ff.exists()) return null; val t = ff.readText(Charsets.UTF_8); if (t.isBlank()) null else t } catch (_: Throwable) { null }
     }
     fun clear() { try { f?.delete() } catch (_: Throwable) { } }
+    // v16: سجل الأخطاء — نفس فكرة سجل A2R-Home: ملف بيكبر ويتمسح نصه لو زاد، وبيتبعت من الإعدادات
+    private fun stamp(t: String) {
+        try {
+            val ff = lf ?: return
+            ff.appendText(SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(Date()) + " v" + ver + " " + t + "\n")
+            if (ff.length() > LOGMAX) { val all = ff.readText(Charsets.UTF_8); ff.writeText(all.substring(all.length / 2), Charsets.UTF_8) }
+        } catch (_: Throwable) { }
+    }
+    fun logInfo(m: String) { stamp("[INF] " + m) }
+    fun logErr(where: String, e: Throwable) {
+        val st = android.util.Log.getStackTraceString(e).split("\n").filter { it.trim().isNotEmpty() }.take(4).joinToString("\n")
+        stamp("[ERR] " + where + ": " + e.javaClass.name + ": " + (e.message ?: "") + (if (st.isEmpty()) "" else "\n" + st))
+    }
+    fun logText(): String = try { val ff = lf; if (ff != null && ff.exists()) ff.readText(Charsets.UTF_8) else "" } catch (_: Throwable) { "" }
+    fun shareLog(a: MainActivity) {
+        val t = logText()
+        if (t.isBlank()) { Snd.boop(); a.fx.celebrate("السجل فاضي", false, false); return }
+        try {
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND)
+            i.type = "text/plain"
+            i.putExtra(android.content.Intent.EXTRA_SUBJECT, "A2R Kids log v" + ver)
+            i.putExtra(android.content.Intent.EXTRA_TEXT, if (t.length > 60000) t.substring(t.length - 60000) else t)
+            i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            a.startActivity(android.content.Intent.createChooser(i, "إرسال سجل الأخطاء"))
+            Snd.ding()
+        } catch (_: Throwable) { Snd.boop(); a.fx.celebrate("تعذر إرسال السجل", false, false) }
+    }
     fun short(t: String): String {
         val l = t.split("\n"); val sb = StringBuilder()
         for (i in 0 until min(l.size, 7)) sb.append(l[i]).append("\n")
@@ -1880,6 +1919,7 @@ class MainActivity : Activity() {
     }
     fun show(s: Screen) {
         Diag.screen = s.javaClass.simpleName
+        Diag.logInfo("screen " + Diag.screen)
         scroll?.let { homeScroll = it.scrollY }
         cur?.close(); root.removeAllViews(); scroll = null
         if (s is Home) {
@@ -1919,9 +1959,9 @@ class MainActivity : Activity() {
         if (c == null || c is Home) { if (locked) { Snd.boop(); fx.celebrate("🔒 القفل شغّال", false, false) } else super.onBackPressed() }
         else if (!c.onBack()) goHome()
     }
-    override fun onPause() { super.onPause(); Diag.active = false; Snd.stopVoice() }
+    override fun onPause() { super.onPause(); Diag.onPause(); Snd.stopVoice() }
     override fun onDestroy() { Tts.shutdown(); super.onDestroy() }
-    override fun onResume() { super.onResume(); Diag.active = true; Gal.resume(this) }
+    override fun onResume() { super.onResume(); Diag.onResume(); Gal.resume(this) }
 }
 
 // ====================== الشاشة الرئيسية ======================
@@ -5014,7 +5054,7 @@ object Gal {
 // ====================== شاشة نجومي ======================
 class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a) {
     val girlR = RectF(); val boyR = RectF(); val ageR = ArrayList<RectF>(); val thR = ArrayList<RectF>()
-    val clearR = RectF(); val updR = RectF(); val goR = RectF(); var hold = -1f; var holdUpd = false
+    val clearR = RectF(); val updR = RectF(); val goR = RectF(); val logR = RectF(); var hold = -1f; var holdUpd = false
     override val title = "الإعدادات"
     // العنوان بيتكتب فوق من الأساس
     val AGE = arrayOf("٣-٤", "٥ سنين", "٧-٨")
@@ -5032,7 +5072,9 @@ class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a)
         // v3: الصف اتقسم نصين: «امسح النجوم» يمين و«دوّر على تحديث» شمال (الاتنين بدوسة مطوّلة)
         val hw = (W - m * 3) / 2f
         clearR.set(W - m - hw, y, W - m, y + dp(76f)); updR.set(m, y, m + hw, y + dp(76f))
-        goR.set(m, y + dp(96f), W - m, y + dp(96f) + dp(66f))
+        // v16: زرار سجل الأخطاء تحت صف النجوم/التحديث، زي مكانه في إعدادات A2R-Home
+        logR.set(m, y + dp(92f), W - m, y + dp(92f) + dp(58f))
+        goR.set(m, y + dp(162f), W - m, y + dp(162f) + dp(66f))
     }
     fun isGirl() = a.prefs.getBoolean("girl", true)
     fun verName(): String = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
@@ -5074,6 +5116,8 @@ class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a)
         label(c, "دوّر على تحديث", updR.centerX(), updR.centerY() - dp(14f), min(dp(19f), updR.width() / 7.5f), K.PURPLE_D)
         label(c, "النسخة " + verName(), updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), K.TEAL)
         label(c, "اضغط مطوّل ٢ ثانية", updR.centerX(), updR.centerY() + dp(25f), min(dp(12f), updR.width() / 11f), 0xFFC48410.toInt())
+        box(c, logR, K.WHITE)
+        label(c, "إرسال سجل الأخطاء", logR.centerX(), logR.centerY(), min(dp(20f), logR.width() / 7f), K.PURPLE_D)
         if (hold >= 0f) {
             val hr = if (holdUpd) updR else clearR
             p.color = 0xFFEDE7F6.toInt(); c.drawRoundRect(RectF(hr.left + dp(12f), hr.bottom - dp(9f), hr.right - dp(12f), hr.bottom - dp(3f)), dp(3f), dp(3f), p)
@@ -5089,6 +5133,7 @@ class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a)
         for (i in 0 until 4) if (thR[i].contains(e.x, e.y)) { K.theme = i; a.prefs.edit().putInt("theme", i).apply(); Snd.click(); invalidate(); return }
         if (clearR.contains(e.x, e.y)) { holdUpd = false; hold = 0f; startAnim(); return }
         if (updR.contains(e.x, e.y)) { holdUpd = true; hold = 0f; startAnim(); return }
+        if (logR.contains(e.x, e.y)) { Diag.shareLog(a); return }
         if (firstRun && goR.contains(e.x, e.y)) { a.prefs.edit().putBoolean("started", true).apply(); Snd.ding(); a.goHome(); return }
     }
 }
