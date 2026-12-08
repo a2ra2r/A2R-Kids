@@ -956,7 +956,7 @@ class LudoGame(a: MainActivity) : Screen(a) {
     override val title = "لعبة لايدو"; override val titleKey = "t_ludo"
     val cells = ArrayList<RectF>(); val yards = ArrayList<RectF>(); val slots = ArrayList<RectF>()
     val homeC = ArrayList<RectF>(); val center = RectF(); val diceR = RectF(); val bTwo = RectF(); val bPc = RectF()
-    val rel = IntArray(8) { -1 }
+    val rel = intArrayOf(-1, -1, -1, -1, -1, -1, -1, -1)   // v14: مش IntArray(8){-1} — R8 في build-tools 35 كان بيشيل تهيئة العدّاد فتقع الشاشة
     var mode = 0; var turn = 0; var dice = 0; var rolling = false; var over = false; var pick = false
     var winner = -1; var saidMode = false
     val PINKC = K.PINK; val TEALC = K.TEAL
