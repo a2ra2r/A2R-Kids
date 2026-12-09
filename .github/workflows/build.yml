@@ -1,6 +1,7 @@
 name: Build A2R Kids APK
 
-# الريبو فيه ملفين بس: MainActivity.kt (البرنامج كله + الصور والأصوات في آخره) و .github/workflows/build.yml
+# الريبو فيه تلات ملفات: MainActivity.kt (الكود + الصور في آخره) و A2R-AUDIO.b64.txt (الأصوات لوحدها)
+# و .github/workflows/build.yml. الأصوات اتشالت من الـ kt علشان حجم الملف ما يعديش حد الرفع من المتصفح (٢٥ ميجا).
 # البناء بيعمل مشروع أندرويد كامل من الملف ده، يوقّعه بتوقيع ثابت، ويحط الـ APK في Releases.
 
 on:
@@ -195,7 +196,27 @@ jobs:
           open('gen/src/MainActivity.kt', 'w', encoding='utf-8').write(s[:i])
           print('assets OK', len(data), 'bytes')
           PYX
-          # 2) المانيفست: من غير INTERNET خالص — مفيش حاجة بتخرج من الموبايل
+          # 2) الصوت: بقى في ملف base64 منفصل في الريبو (A2R-AUDIO.b64.txt) — مش جوه MainActivity.kt
+          #    الملف ده = base64 لملف zip فيه 1063 ملف صوت. لازم يكون موجود ومطابق للبصمة،
+          #    وإلا البناء بيقف بدل ما يطلع نسخة من غير صوت
+          AUDIO_TXT=A2R-AUDIO.b64.txt
+          WANT_AUDIO=d72aae0a713542411d90ec3ae067bc0894eb9d6ebae6a5f0cffc80f5b6fc0e3e
+          WANT_NOGG=1063
+          test -f "$AUDIO_TXT" || { echo "::error title=ملف الصوت ناقص::$AUDIO_TXT مش موجود في أول الريبو — ارفعه الأول وبعدين ارفع build.yml"; exit 1; }
+          tr -d ' \t\r\n' < "$AUDIO_TXT" | base64 -d > /tmp/a2r-audio.zip || { echo "::error title=ملف الصوت بايظ::$AUDIO_TXT مش base64 سليم — ارفعه تاني زي ما هو من غير تعديل"; exit 1; }
+          GOT_AUDIO=$(sha256sum /tmp/a2r-audio.zip | awk '{print $1}')
+          if [ "$GOT_AUDIO" != "$WANT_AUDIO" ]; then
+            echo "::error title=ملف الصوت بايظ::بصمة الصوت بعد فك التشفير مش مطابقة ($GOT_AUDIO) — ارفعه تاني زي ما هو من غير تعديل"
+            exit 1
+          fi
+          unzip -q -o /tmp/a2r-audio.zip -d "$G"
+          NOGG=$(find "$G/assets" -type f -name '*.ogg' | wc -l | tr -d ' ')
+          if [ "$NOGG" != "$WANT_NOGG" ]; then
+            echo "::error title=ملف الصوت ناقص::عدد ملفات الصوت $NOGG بدل $WANT_NOGG"
+            exit 1
+          fi
+          echo "audio OK: $NOGG ملف صوت من $AUDIO_TXT"
+          # 3) المانيفست: من غير INTERNET خالص — مفيش حاجة بتخرج من الموبايل
           #    الصلاحية الوحيدة: الحفظ في الاستوديو على أندرويد 9 وأقدم (على 10+ مش محتاجة صلاحية)
           cat > "$G/AndroidManifest.xml" <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
@@ -230,25 +251,25 @@ jobs:
           </manifest>
           XML
           sed -i 's/^          //' "$G/AndroidManifest.xml"
-          # 3) Kotlin -> class
+          # 4) Kotlin -> class
           set -o pipefail
           if ! "$KOTLINC_HOME/bin/kotlinc" "$G/src/MainActivity.kt" -cp "$ANDROID_JAR" -no-reflect -jvm-target 1.8 -nowarn -d "$G/app.jar" 2>&1 | tee "$G/kotlinc.log"; then
             MSG=$(grep -E 'error:' "$G/kotlinc.log" | head -20 | cut -c1-300 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}')
             echo "::error title=خطأ في الكود::${MSG}"; exit 1
           fi
           test -f "$G/app.jar"
-          # 4) class -> dex (R8 بيصغّر الحجم ويشيل اللي مش مستخدم)
+          # 5) class -> dex (R8 بيصغّر الحجم ويشيل اللي مش مستخدم)
           printf '%s\n' '-keep class com.a2r.kids.MainActivity { <init>(); }' '-dontobfuscate' '-keepattributes SourceFile,LineNumberTable' '-dontwarn **' > "$G/rules.pro"
           java -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 21 --lib "$ANDROID_JAR" --pg-conf "$G/rules.pro" \
             --output "$G/dex" "$G/app.jar" "$KOTLINC_HOME/lib/kotlin-stdlib.jar"
-          # 5) الموارد + الأيقونة + الأصول
+          # 6) الموارد + الأيقونة + الأصول
           "$BT/aapt2" compile --dir "$G/res" -o "$G/res.zip"
           "$BT/aapt2" link -o "$G/base.apk" -I "$ANDROID_JAR" --manifest "$G/AndroidManifest.xml" -A "$G/assets" -0 ogg -0 bin \
             --min-sdk-version 21 --target-sdk-version 34 --version-code "$VC" --version-name "1.0.$VC" "$G/res.zip"
           cp "$G/base.apk" "$G/unsigned.apk"
           (cd "$G/dex" && zip -q -X ../unsigned.apk classes*.dex)
           "$BT/zipalign" -p -f 4 "$G/unsigned.apk" "$G/aligned.apk"
-          # 6) التوقيع
+          # 7) التوقيع
           if [ -z "${A2R_KS:-}" ]; then
             A2R_KS="$RUNNER_TEMP/temp.p12"; A2R_KS_PW=temp-$RANDOM-$RANDOM
             keytool -genkeypair -keystore "$A2R_KS" -storetype pkcs12 -storepass "$A2R_KS_PW" -keypass "$A2R_KS_PW" -alias a2r \
@@ -257,7 +278,7 @@ jobs:
           export A2R_KS_PW
           "$BT/apksigner" sign --ks "$A2R_KS" --ks-type pkcs12 --ks-pass env:A2R_KS_PW --key-pass env:A2R_KS_PW --ks-key-alias a2r \
             --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true --out A2R-Kids.apk "$G/aligned.apk"
-          # 7) فحوصات: التوقيع، Android 5، ومفيش إنترنت
+          # 8) فحوصات: التوقيع، Android 5، ومفيش إنترنت
           GOT=$("$BT/apksigner" verify --print-certs A2R-Kids.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
           WANT=$(echo "${A2R_CERT_FP:-}" | tr -d ':' | tr 'A-F' 'a-f')
           if [ -n "$WANT" ] && [ "$GOT" != "$WANT" ]; then echo "::error title=التوقيع::الـ APK متوقع بمفتاح غير المتوقع ($GOT)"; exit 1; fi
