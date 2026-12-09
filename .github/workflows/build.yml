@@ -216,12 +216,34 @@ jobs:
             exit 1
           fi
           echo "audio OK: $NOGG ملف صوت من $AUDIO_TXT"
-          # 3) المانيفست: من غير INTERNET خالص — مفيش حاجة بتخرج من الموبايل
-          #    الصلاحية الوحيدة: الحفظ في الاستوديو على أندرويد 9 وأقدم (على 10+ مش محتاجة صلاحية)
+          # 2b) v29: ملف الصوت التاني A2R-AUDIO2.b64.txt (اختياري): أصوات جديدة + نسخ مظبوطة لنفس الأسماء + names.tsv
+          #     بيتفك فوق الأصلي (نفس الاسم = الجديد يكسب، أي اسم ناقص = الأصلي). لو الملف مش موجود البناء بيكمل عادي.
+          #     لو موجود: لازم بصمته تطابق WANT_AUDIO2 — حط البصمة هنا لما ترفع الملف.
+          AUDIO2_TXT=A2R-AUDIO2.b64.txt
+          WANT_AUDIO2=e2c2d4f51ec21d716e68294890f49fd52b10d7e98307f5e3523bd9b0f1abe15d   # v29: أصوات أحمد + أصوات الحيوانات
+          if [ -f "$AUDIO2_TXT" ]; then
+            tr -d ' \t\r\n' < "$AUDIO2_TXT" | base64 -d > /tmp/a2r-audio2.zip || { echo "::error title=ملف الصوت 2 بايظ::$AUDIO2_TXT مش base64 سليم"; exit 1; }
+            GOT_AUDIO2=$(sha256sum /tmp/a2r-audio2.zip | awk '{print $1}')
+            if [ "$GOT_AUDIO2" != "$WANT_AUDIO2" ]; then
+              echo "::error title=ملف الصوت 2 بايظ::بصمة $AUDIO2_TXT مش مطابقة ($GOT_AUDIO2) — ارفعه تاني زي ما هو أو ظبط WANT_AUDIO2"
+              exit 1
+            fi
+            unzip -q -o /tmp/a2r-audio2.zip -d "$G"
+            echo "audio2 OK: $(unzip -l /tmp/a2r-audio2.zip | tail -1 | awk '{print $2}') ملف من $AUDIO2_TXT (فوق الأصلي)"
+          else
+            echo "audio2: مفيش $AUDIO2_TXT — الأصوات الأصلية بس"
+          fi
+          # 3) المانيفست: v29 — INTERNET للتحديث بس (آخر إصدار من GitHub Releases)، مفيش إعلانات ولا تحليلات ولا صفحات ويب
+          #    الصلاحيات: الحفظ في الاستوديو على أندرويد 9 وأقدم (على 10+ مش محتاجة صلاحية)
+          #    v29: قراية التنزيلات على أندرويد 10 وأقدم (علشان يلاقي ملف التحديث لوحده)
+          #    + REQUEST_INSTALL_PACKAGES علشان يفتح شاشة تثبيت التحديث من ملف — ده مش إنترنت
           cat > "$G/AndroidManifest.xml" <<'XML'
           <?xml version="1.0" encoding="utf-8"?>
           <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.a2r.kids">
               <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28"/>
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="29"/>
+              <uses-permission android:name="android.permission.INTERNET"/>
+              <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
               <!-- v3: صوت الموبايل (TextToSpeech) للألعاب الجديدة — ده مش صلاحية، بس أندرويد 11+ محتاجه علشان التطبيق يشوف محرك النطق -->
               <queries>
                   <intent>
@@ -233,6 +255,7 @@ jobs:
                   android:icon="@mipmap/ic_launcher"
                   android:roundIcon="@mipmap/ic_launcher_round"
                   android:allowBackup="false"
+                  android:requestLegacyExternalStorage="true"
                   android:supportsRtl="true"
                   android:hardwareAccelerated="true"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar.Fullscreen">
@@ -278,18 +301,18 @@ jobs:
           export A2R_KS_PW
           "$BT/apksigner" sign --ks "$A2R_KS" --ks-type pkcs12 --ks-pass env:A2R_KS_PW --key-pass env:A2R_KS_PW --ks-key-alias a2r \
             --min-sdk-version 21 --v1-signing-enabled true --v2-signing-enabled true --out A2R-Kids.apk "$G/aligned.apk"
-          # 8) فحوصات: التوقيع، Android 5، ومفيش إنترنت
+          # 8) فحوصات: التوقيع، Android 5، ومفيش إنترنت (مسموح بس: التخزين + تثبيت التحديث من ملف)
           GOT=$("$BT/apksigner" verify --print-certs A2R-Kids.apk | grep -m1 'SHA-256 digest' | awk '{print $NF}')
           WANT=$(echo "${A2R_CERT_FP:-}" | tr -d ':' | tr 'A-F' 'a-f')
           if [ -n "$WANT" ] && [ "$GOT" != "$WANT" ]; then echo "::error title=التوقيع::الـ APK متوقع بمفتاح غير المتوقع ($GOT)"; exit 1; fi
           B=$("$BT/aapt2" dump badging A2R-Kids.apk)
           echo "$B" | grep -iE "^package:|sdkVersion|application-label:|uses-permission|native-code" || true
           echo "$B" | grep -qiE "^(min)?sdkVersion:'21'" || { echo "::error::minSdk مش 21"; exit 1; }
-          echo "$B" | grep -q "android.permission.INTERNET" && { echo "::error::INTERNET permission موجودة!"; exit 1; } || true
-          PERMS=$(echo "$B" | grep -E "^uses-permission" | grep -vE "WRITE_EXTERNAL_STORAGE|READ_EXTERNAL_STORAGE" || true)
+          # v29: المسموح بالظبط: INTERNET (للتحديث بس) + تثبيت التحديث + التخزين — أي صلاحية تانية البناء يقف
+          PERMS=$(echo "$B" | grep -E "^uses-permission" | grep -vE "'android.permission.(INTERNET|WRITE_EXTERNAL_STORAGE|READ_EXTERNAL_STORAGE|REQUEST_INSTALL_PACKAGES)'" || true)
           [ -z "$PERMS" ] || { echo "::error::فيه صلاحيات زيادة: $PERMS"; exit 1; }
           SZ=$(du -h A2R-Kids.apk | cut -f1)
-          echo "### ✅ A2R Kids 1.0.$VC — الحجم $SZ — Android 5 وأحدث — من غير إنترنت" >> "$GITHUB_STEP_SUMMARY"
+          echo "### ✅ A2R Kids 1.0.$VC — الحجم $SZ — Android 5 وأحدث — الإنترنت للتحديث بس" >> "$GITHUB_STEP_SUMMARY"
           echo "- توقيع الـ APK: \`$GOT\`" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK (Artifacts)
@@ -304,3 +327,7 @@ jobs:
           tag_name: v1.0.${{ github.run_number }}
           name: A2R Kids v1.0.${{ github.run_number }}
           files: A2R-Kids.apk
+          # v29: لازم تبقى «Latest» علشان البرنامج يلاقيها من releases/latest
+          prerelease: false
+          draft: false
+          make_latest: true
