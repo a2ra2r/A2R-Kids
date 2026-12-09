@@ -56,6 +56,10 @@ object K {
         intArrayOf(0xFFEAFBE0.toInt(), 0xFFFFF6D6.toInt()),
         intArrayOf(0xFF241C3E.toInt(), 0xFF4A3A6E.toInt()))
     fun onBg(): Int = if (theme == 3) 0xFFE9E1FF.toInt() else PURPLE_D
+    /** v28: الخلفية الافتراضية للرئيسية والإعدادات بتمشي مع ولد/بنت (بنت وردي، ولد سماوي/أخضر) — ولو اتختار «الشكل» بالإيد هو اللي بيكسب */
+    @Volatile var manual = false
+    fun homeBg(): IntArray = if (theme == 0 && !manual && !G.girl) intArrayOf(0xFFDFF6FF.toInt(), 0xFFE3F8E6.toInt()) else bg(0xFFFFE3F1.toInt(), 0xFFE9DDFF.toInt())
+    fun dark(c: Int): Boolean { val r = (c shr 16) and 255; val g = (c shr 8) and 255; val b = c and 255; return (0.299 * r + 0.587 * g + 0.114 * b) / 255.0 < 0.5 }
     fun bg(top: Int, bottom: Int): IntArray = if (theme <= 0 || theme >= THEMES.size) intArrayOf(top, bottom) else THEMES[theme]
     const val BG = 0xFFFFF0F7.toInt()
     const val BG2 = 0xFFF3E8FF.toInt()
@@ -137,7 +141,7 @@ fun Screen.levelPips(c: Canvas, n: Int, cur: Int, cy: Float = topH + dp(9f)) {
 object Snd {
     lateinit var am: AssetManager
     private var mp: MediaPlayer? = null
-    @Volatile private var active = 0
+    private val active = java.util.concurrent.atomic.AtomicInteger(0)   // v28: عدّاد آمن بين الثريدات
     private val cache = HashMap<String, ShortArray>()
     const val SR = 22050
 
@@ -145,14 +149,32 @@ object Snd {
     @Volatile var girl = true
     private var pool: android.media.SoundPool? = null
     private val poolIds = HashMap<String, Int>()
-    private fun pool(): android.media.SoundPool { var p = pool; if (p == null) { p = android.media.SoundPool(6, AudioManager.STREAM_MUSIC, 0); pool = p }; return p }
+    // v28: أول دوسة كانت بتطلع ساكتة لأن الصوت لسه بيتحمّل. دلوقتي لو لسه بيتحمّل بنشغّله أول ما يخلص تحميل
+    private val loaded = HashSet<Int>()
+    private val waitPlay = HashMap<Int, Long>()
+    private fun pool(): android.media.SoundPool {
+        var p = pool
+        if (p == null) {
+            p = android.media.SoundPool(6, AudioManager.STREAM_MUSIC, 0)
+            p.setOnLoadCompleteListener { sp, sid, st ->
+                val w = synchronized(poolIds) { if (st == 0) loaded.add(sid); waitPlay.remove(sid) }
+                if (st == 0 && w != null && SystemClock.uptimeMillis() - w < 2000) { try { sp.play(sid, 1f, 1f, 1, 0, 1f) } catch (_: Throwable) { } }
+            }
+            pool = p
+        }
+        return p
+    }
     fun playAsset(path: String): Boolean {
         val id = synchronized(poolIds) {
             poolIds[path] ?: try { val nid = pool().load(am.openFd(path), 1); if (nid > 0) poolIds[path] = nid; nid } catch (_: Throwable) { 0 }
         }
         if (id <= 0) return false
+        val ready = synchronized(poolIds) { if (loaded.contains(id)) true else { waitPlay[id] = SystemClock.uptimeMillis(); false } }
+        if (!ready) return true
         return try { pool().play(id, 1f, 1f, 1, 0, 1f); true } catch (_: Throwable) { false }
     }
+    /** v28: فيه صوت بيتقال دلوقتي (حكاية أو سؤال)؟ — علشان الشاشة متنامش في النص */
+    fun busy(): Boolean = (try { mp?.isPlaying == true } catch (_: Throwable) { false }) || Tts.speaking()
     fun say(key: String) {
         try {
             mp?.let { try { it.stop() } catch (_: Throwable) {}; it.release() }
@@ -191,17 +213,15 @@ object Snd {
     fun stopVoice() { mp?.let { try { it.stop() } catch (_: Throwable) {}; it.release() }; mp = null; Tts.stop() }
 
     fun pcm(s: ShortArray) {
-        if (active > 6) return
-        active++
-        Thread {
-            try {
-                val t = AudioTrack(AudioManager.STREAM_MUSIC, SR, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, max(s.size * 2, 1024), AudioTrack.MODE_STATIC)
-                t.write(s, 0, s.size); t.play()
-                Thread.sleep(s.size * 1000L / SR + 80)
-                t.stop(); t.release()
-            } catch (_: Throwable) { }
-            active--
-        }.start()
+        if (active.incrementAndGet() > 7) { active.decrementAndGet(); return }
+        try {
+            Thread {
+                try {
+                    val t = AudioTrack(AudioManager.STREAM_MUSIC, SR, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, max(s.size * 2, 1024), AudioTrack.MODE_STATIC)
+                    try { t.write(s, 0, s.size); t.play(); Thread.sleep(s.size * 1000L / SR + 80); t.stop() } finally { t.release() }
+                } catch (_: Throwable) { } finally { active.decrementAndGet() }
+            }.start()
+        } catch (_: Throwable) { active.decrementAndGet() }
     }
     fun fx(key: String, gen: () -> ShortArray) { if (playAsset("fx/$key.ogg")) return; val s = synchronized(cache) { cache.getOrPut(key, gen) }; pcm(s) }
 
@@ -771,7 +791,7 @@ class SubGame(a: MainActivity) : Quiz(a) {
 
 // ---------- عدّ تنازلي ----------
 class DownGame(a: MainActivity) : Quiz(a) {
-    override val title = "عدّ تنازلي"; override val titleKey = "t_countdown"
+    override val title = G.t("عدّي تنازلي", "عدّ تنازلي"); override val titleKey = "t_countdown"
     override val qFrac = 0.34f
     var from = 5; val num = IntArray(3)
     override fun colsFor(n: Int) = 3
@@ -923,7 +943,7 @@ class WeatherGame(a: MainActivity) : Quiz(a) {
 
 // ---------- رتّب الأحجام ----------
 class SizesGame(a: MainActivity) : Screen(a) {
-    override val title = "رتّب الأحجام"; override val titleKey = "t_sizes"
+    override val title = G.t("رتّبي الأحجام", "رتّب الأحجام"); override val titleKey = "t_sizes"
     init { later(1500) { Snd.say("t_sizes") } }
     val bars = ArrayList<RectF>(); val rank = IntArray(3); var next = 0; var won = false
     val shake = FloatArray(3); var started = false
@@ -1683,15 +1703,39 @@ abstract class Screen(val a: MainActivity) : View(a) {
     open val title = ""
     open val titleKey = ""
     private var pressed: Btn? = null
-    val home = Btn({ c, r, b -> box(c, r, K.PURPLE, b.sel); Ic.draw(c, "home", RectF(r.centerX() - min(r.width(), r.height()) * 0.3f, r.centerY() - min(r.width(), r.height()) * 0.3f, r.centerX() + min(r.width(), r.height()) * 0.3f, r.centerY() + min(r.width(), r.height()) * 0.3f)) }) { a.goHome() }
+    val home = Btn({ c, r, b -> homeRing(c, r); box(c, r, K.PURPLE, b.sel); Ic.draw(c, "home", RectF(r.centerX() - min(r.width(), r.height()) * 0.3f, r.centerY() - min(r.width(), r.height()) * 0.3f, r.centerX() + min(r.width(), r.height()) * 0.3f, r.centerY() + min(r.width(), r.height()) * 0.3f)) }) { a.goHome() }
     val speak = Btn({ c, r, b -> box(c, r, K.PINK, b.sel); Ic.draw(c, "speaker", RectF(r.centerX() - min(r.width(), r.height()) * 0.3f, r.centerY() - min(r.width(), r.height()) * 0.3f, r.centerX() + min(r.width(), r.height()) * 0.3f, r.centerY() + min(r.width(), r.height()) * 0.3f)) }) { if (titleKey.isNotEmpty()) Snd.say(titleKey) }
 
     var errTxt: String? = null
+    /** v28: الشاشة دي اترسمت على الخلفية الغامقة؟ (علشان لون الكلام والعنوان) */
+    var darkNow = false
+    /** v28: في الألعاب السريعة (البلالين والفقاقيع…) زرار البيت محتاج دوسة مطوّلة نص ثانية علشان الطفل ميخرجش بالغلط */
+    open val holdHome = false
+    private var homeHold = -1L
+    private val holdTick = object : Runnable {
+        override fun run() {
+            if (homeHold < 0L) return
+            if (SystemClock.uptimeMillis() - homeHold >= 500L) { homeHold = -1L; home.down = false; pressed = null; Snd.click(); a.goHome(); return }
+            invalidate(); postOnAnimation(this)
+        }
+    }
+    fun homeRing(c: Canvas, r: RectF) {
+        val rad = min(r.width(), r.height()) * 0.28f; val i = dp(3f)
+        bp.style = Paint.Style.FILL; bp.color = K.WHITE
+        c.drawRoundRect(RectF(r.left - i, r.top - i, r.right + i, r.bottom + i + r.height() * 0.04f), rad + i, rad + i, bp)
+        if (homeHold >= 0L) {
+            val f = ((SystemClock.uptimeMillis() - homeHold) / 500f).coerceIn(0f, 1f)
+            bp.style = Paint.Style.STROKE; bp.strokeWidth = dp(5f); bp.color = K.GOLD
+            val o = dp(7f); c.drawArc(RectF(r.centerX() - r.width() / 2f - o, r.centerY() - r.height() / 2f - o, r.centerX() + r.width() / 2f + o, r.centerY() + r.height() / 2f + o), -90f, 360f * f, false, bp)
+            bp.style = Paint.Style.FILL
+        }
+    }
     override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
-        W = w; H = h; topH = min(h * 0.095f, dp(68f)).coerceAtLeast(dp(48f))
-        val m = topH * 0.12f
-        home.r.set(W - topH * 1.15f, m, W - m, topH - m)
-        speak.r.set(m, m, topH * 1.15f, topH - m)
+        // v28: شريط العنوان أطول شوية علشان زرار البيت يبقى ٦٤dp على الأقل
+        W = w; H = h; topH = (h * 0.1f).coerceIn(dp(72f), dp(84f))
+        val m = dp(4f); val bs = topH - m * 2
+        home.r.set(W - m - bs * 1.15f, m, W - m, m + bs)
+        speak.r.set(m, m, m + bs * 1.15f, m + bs)
         if (!btns.contains(home)) btns.add(home)
         if (titleKey.isNotEmpty() && !btns.contains(speak)) btns.add(speak)
         try { layout() } catch (t: Throwable) { fail("layout", t) }
@@ -1702,25 +1746,30 @@ abstract class Screen(val a: MainActivity) : View(a) {
         errTxt = t.javaClass.name + ": " + (t.message ?: "")
         try { invalidate() } catch (_: Throwable) { }
     }
+    /** v28: شاشة الغلط بقت للطفل (من غير كلام تقني). التفاصيل بتفضل في سجل الأخطاء اللي في الإعدادات */
     fun drawErr(c: Canvas) {
-        c.drawColor(0xFFFFF3F3.toInt())
-        val s = errTxt ?: return
-        tp.color = 0xFFB00020.toInt(); tp.textSize = dp(15f)
-        val lines = ArrayList<String>(); var cur = ""
-        for (ch in s) { cur += ch; if (cur.length >= 32) { lines.add(cur); cur = "" } }
-        if (cur.isNotEmpty()) lines.add(cur)
-        var y = topH + dp(70f)
-        for (l in lines) { if (y > H - dp(30f)) break; c.drawText(l, W / 2f, y, tp); y += dp(26f) }
+        if (errTxt == null) return
+        p.shader = LinearGradient(0f, 0f, 0f, H.toFloat(), 0xFFFFF0F7.toInt(), 0xFFE9F3FF.toInt(), Shader.TileMode.CLAMP); c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p); p.shader = null
+        emoji(c, "🙈", W / 2f, H * 0.38f, min(W, H) * 0.24f)
+        label(c, "حصلت حاجة صغيرة", W / 2f, H * 0.58f, dp(24f), K.PURPLE_D)
+        label(c, G.t("دوسي على البيت 🏠 والعبي لعبة تانية", "دوس على البيت 🏠 والعب لعبة تانية"), W / 2f, H * 0.58f + dp(40f), min(dp(17f), W / 22f), K.INK)
     }
     open fun layout() {}
     abstract fun paint(c: Canvas)
     open fun paintOver(c: Canvas) {}
     override fun onDraw(c: Canvas) {
         try {
-            if (errTxt != null) { drawErr(c); return }
+            if (errTxt != null) { drawErr(c); if (home.r.width() > 0f) drawBtn(c, home); return }
+            darkNow = K.dark(bg)
             c.drawColor(bg)
             paint(c)
-            if (title.isNotEmpty()) { tp.color = K.onBg(); tp.textSize = topH * 0.4f; c.drawText(title, W / 2f, topH * 0.63f, tp) }
+            if (title.isNotEmpty()) {
+                tp.color = if (darkNow) 0xFFE9E1FF.toInt() else K.PURPLE_D; tp.textSize = topH * 0.4f
+                // v28: العنوان بيصغر لو طويل علشان ميدخلش تحت زرار البيت/السماعة
+                val avail = W - (W - home.r.left) * 2f - dp(8f)
+                if (avail > dp(40f)) { val tw = tp.measureText(title); if (tw > avail) tp.textSize = max(topH * 0.24f, tp.textSize * avail / tw) }
+                c.drawText(title, W / 2f, topH * 0.5f - (tp.fontMetrics.ascent + tp.fontMetrics.descent) / 2f, tp)
+            }
             for (b in btns) if (b.visible) drawBtn(c, b)
             paintOver(c)
         } catch (t: Throwable) {
@@ -1734,15 +1783,25 @@ abstract class Screen(val a: MainActivity) : View(a) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val act = e.actionMasked
         if (act == MotionEvent.ACTION_DOWN) {
-            val b = btns.lastOrNull { it.visible && it.r.contains(e.x, e.y) }
-            if (b != null) { pressed = b; b.down = true; invalidate(); return true }
+            val b = if (errTxt != null) (if (home.r.contains(e.x, e.y)) home else null) else btns.lastOrNull { it.visible && it.r.contains(e.x, e.y) }
+            if (b != null) {
+                pressed = b; b.down = true
+                if (b === home && holdHome && errTxt == null) { homeHold = SystemClock.uptimeMillis(); postOnAnimation(holdTick) }
+                invalidate(); return true
+            }
+            if (errTxt != null) return true
         }
         val pb = pressed
         if (pb != null) {
+            if (pb === home && homeHold >= 0L) {
+                if (act == MotionEvent.ACTION_UP || act == MotionEvent.ACTION_CANCEL) { homeHold = -1L; pb.down = false; pressed = null; invalidate() }
+                return true
+            }
             if (act == MotionEvent.ACTION_UP) { pb.down = false; pressed = null; if (pb.r.contains(e.x, e.y)) { Snd.click(); pb.on() }; invalidate() }
             else if (act == MotionEvent.ACTION_CANCEL) { pb.down = false; pressed = null; invalidate() }
             return true
         }
+        if (errTxt != null) return true
         touch(e); return true
     }
     open fun touch(e: MotionEvent) {}
@@ -1775,7 +1834,12 @@ abstract class Screen(val a: MainActivity) : View(a) {
         bp.style = Paint.Style.FILL
     }
     fun emoji(c: Canvas, e: String, cx: Float, cy: Float, size: Float) { tp.textSize = size; tp.color = K.WHITE; val fm = tp.fontMetrics; c.drawText(e, cx, cy - (fm.ascent + fm.descent) / 2, tp) }
-    fun label(c: Canvas, t: String, cx: Float, cy: Float, size: Float, color: Int = K.WHITE) { tp.textSize = size; tp.color = color; val fm = tp.fontMetrics; c.drawText(t, cx, cy - (fm.ascent + fm.descent) / 2, tp) }
+    fun label(c: Canvas, t: String, cx: Float, cy: Float, size: Float, color: Int = K.WHITE) {
+        tp.textSize = size; val fm = tp.fontMetrics; val y = cy - (fm.ascent + fm.descent) / 2
+        // v28: في الشكل الغامق، الكلام الغامق بياخد حواف بيضا علشان يتقري على الخلفية (وجوه الكروت البيضا مش بيبان أي فرق)
+        if (darkNow && K.dark(color)) { tp.style = Paint.Style.STROKE; tp.strokeWidth = size * 0.18f; tp.strokeJoin = Paint.Join.ROUND; tp.color = 0xF2FFFFFF.toInt(); c.drawText(t, cx, y, tp); tp.style = Paint.Style.FILL }
+        tp.color = color; c.drawText(t, cx, y, tp)
+    }
     fun bEmoji(e: String, bg: Int): (Canvas, RectF, Btn) -> Unit = { c, r, b -> box(c, r, bg, b.sel); emoji(c, e, r.centerX(), r.centerY(), min(r.width(), r.height()) * 0.55f) }
     fun bText(t: String, bg: Int, scale: Float = 0.42f): (Canvas, RectF, Btn) -> Unit = { c, r, b -> box(c, r, bg, b.sel); label(c, t, r.centerX(), r.centerY(), min(r.height() * scale, r.width() / max(1, t.length) * 1.6f)) }
     fun bShape(k: Int, color: Int, bg: Int = K.WHITE): (Canvas, RectF, Btn) -> Unit = { c, r, b -> box(c, r, bg, b.sel); val s = min(r.width(), r.height()) * 0.3f; Sh.draw(c, k, RectF(r.centerX() - s, r.centerY() - s, r.centerX() + s, r.centerY() + s), color) }
@@ -1794,7 +1858,7 @@ abstract class Screen(val a: MainActivity) : View(a) {
         for (b in list) { b.r.set(x - bw, top, x, bottom); x -= bw + gap }
     }
     fun drawBg(c: Canvas, top: Int, bottom: Int) {
-        val t = K.bg(top, bottom)
+        val t = K.bg(top, bottom); darkNow = K.dark(t[0])
         p.shader = LinearGradient(0f, 0f, 0f, H.toFloat(), t[0], t[1], Shader.TileMode.CLAMP); c.drawRect(0f, 0f, W.toFloat(), H.toFloat(), p); p.shader = null
     }
     fun sparkleBg(c: Canvas, seed: Long, n: Int = 14) {
@@ -1999,7 +2063,7 @@ class MainActivity : Activity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         requestWindowFeature(Window.FEATURE_NO_TITLE)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        awake()
         volumeControlStream = AudioManager.STREAM_MUSIC
         Snd.am = assets; Img.am = assets; Stars.sp = prefs; Snd.girl = prefs.getBoolean("girl", true)
         G.girl = Snd.girl; G.age = prefs.getInt("age", 1)
@@ -2007,16 +2071,18 @@ class MainActivity : Activity() {
         Diag.install(this)
         root = FrameLayout(this); fx = Fx(this)
         setContentView(root)
-        K.theme = prefs.getInt("theme", 0)
+        K.theme = prefs.getInt("theme", 0); K.manual = prefs.contains("theme")
+        // v28: لو التطبيق كان وقع قبل كده، التفاصيل بتتنقل لسجل الأخطاء (بتتبعت من الإعدادات) بدل ما تظهر للطفل
+        try { Diag.take()?.let { Diag.logInfo("last crash: " + it.take(4000)); Diag.clear() } } catch (_: Throwable) { }
         goHome()
-        root.post { showDiag(null) }
+        // v28: مفيش تقرير خطأ تقني بيظهر للطفل أول ما يفتح. آخر خطأ بيتبعت مع «إرسال سجل الأخطاء» من الإعدادات
         if (!prefs.getBoolean("started", false)) root.postDelayed({ show(SettingsScreen(this, true)) }, 60)
         if (locked) root.postDelayed({ try { startLockTask() } catch (_: Throwable) { } }, 800)
     }
     fun show(s: Screen) {
         Diag.screen = s.javaClass.simpleName
         Diag.logInfo("screen " + Diag.screen)
-        scroll?.let { homeScroll = it.scrollY }
+        scroll?.let { homeScroll = if (resetScroll) 0 else it.scrollY }; if (resetScroll) { homeScroll = 0; resetScroll = false }
         cur?.close(); root.removeAllViews(); scroll = null
         if (s is Home) {
             val sv = android.widget.ScrollView(this); sv.isVerticalScrollBarEnabled = false; sv.overScrollMode = View.OVER_SCROLL_NEVER
@@ -2027,9 +2093,44 @@ class MainActivity : Activity() {
         cur = s
     }
     fun goHome() { show(Home(this)) }
-    /** v13: لو شاشة وقعت وهي بتتبني، نعرض الخطأ بدل ما التطبيق يقفل */
+    /** v28: الأقسام في الرئيسية (-1 = البيوت) */
+    var homeSec = -1
+    var resetScroll = false
+    /** v13: لو شاشة وقعت وهي بتتبني، نرجع للرئيسية برسالة بسيطة (والتفاصيل في سجل الأخطاء) */
     fun openTile(f: () -> Screen) {
-        try { show(f()) } catch (t: Throwable) { Diag.err("open", t); showDiag(t) }
+        try { show(f()) } catch (t: Throwable) {
+            Diag.err("open", t)
+            try { goHome() } catch (_: Throwable) { }
+            Snd.boop(); fx.celebrate(G.t("اللعبة دي مش شغالة دلوقتي، جرّبي لعبة تانية", "اللعبة دي مش شغالة دلوقتي، جرّب لعبة تانية"), false, false)
+        }
+    }
+    // v28: الشاشة بتنام بعد ٣ دقايق من غير لمس — إلا لو فيه حكاية أو سؤال بيتقال
+    private val sleepH = Handler(Looper.getMainLooper())
+    private val sleepR = object : Runnable {
+        override fun run() {
+            if (Snd.busy()) { sleepH.postDelayed(this, 30000L); return }
+            try { window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } catch (_: Throwable) { }
+        }
+    }
+    fun awake() {
+        try { window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) } catch (_: Throwable) { }
+        sleepH.removeCallbacks(sleepR); sleepH.postDelayed(sleepR, 180000L)
+    }
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (ev.actionMasked == MotionEvent.ACTION_DOWN) awake()
+        return super.dispatchTouchEvent(ev)
+    }
+    override fun onRequestPermissionsResult(rc: Int, perms: Array<out String>, res: IntArray) {
+        super.onRequestPermissionsResult(rc, perms, res)
+        if (rc != 7) return
+        if (res.isNotEmpty() && res[0] == PackageManager.PERMISSION_GRANTED) { Gal.denied = false; Gal.resume(this) }
+        else { Gal.denied = true; fx.celebrate("الرسمة اتحفظت في «معرض رسوماتي» 👍", false, false) }
+    }
+    @Deprecated("") override fun onActivityResult(rc: Int, res: Int, data: android.content.Intent?) {
+        super.onActivityResult(rc, res, data)
+        if (res != RESULT_OK) return
+        val u = data?.data ?: return
+        if (rc == Backup.RC_SAVE) Backup.write(this, u) else if (rc == Backup.RC_OPEN) Backup.read(this, u)
     }
     fun showDiag(t: Throwable?) {
         val s = if (t != null) Diag.short(t.javaClass.name + ": " + (t.message ?: "") + "\n" + android.util.Log.getStackTraceString(t)) else Diag.take() ?: return
@@ -2052,12 +2153,13 @@ class MainActivity : Activity() {
     }
     @Deprecated("") override fun onBackPressed() {
         val c = cur
+        if (c is Home && homeSec >= 0) { homeSec = -1; resetScroll = true; Snd.click(); goHome(); return }
         if (c == null || c is Home) { if (locked) { Snd.boop(); fx.celebrate("🔒 القفل شغّال", false, false) } else super.onBackPressed() }
         else if (!c.onBack()) goHome()
     }
-    override fun onPause() { super.onPause(); Diag.onPause(); Snd.stopVoice() }
+    override fun onPause() { super.onPause(); Diag.onPause(); Snd.stopVoice(); sleepH.removeCallbacks(sleepR) }
     override fun onDestroy() { Tts.shutdown(); super.onDestroy() }
-    override fun onResume() { super.onResume(); Diag.onResume(); Gal.resume(this) }
+    override fun onResume() { super.onResume(); Diag.onResume(); Gal.resume(this); awake() }
 }
 
 // ====================== الشاشة الرئيسية ======================
@@ -2074,14 +2176,14 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("كتاب الألوان", "t_color", "🎨", 0xFFA66CFF.toInt()) { PagePicker(it, false) },
         Tile("لوّني بالأرقام", "t_cbn", "🔢", 0xFF2EC4B6.toInt(), bname = "لوّن بالأرقام", minAge = 1) { PagePicker(it, true) },
         Tile("معرض رسوماتي", "t_gallery", "📷", 0xFFFFA94D.toInt()) { Gallery(it) },
-        Tile("ركّب المخلوق", "t_creature", "", 0xFFFF8AD8.toInt()) { Creature(it) },
-        Tile("احفر الديناصور", "t_dino", "", 0xFFE0702E.toInt()) { DinoDig(it) },
+        Tile("ركّبي المخلوق", "t_creature", "", 0xFFFF8AD8.toInt(), bname = "ركّب المخلوق") { Creature(it) },
+        Tile("احفري الديناصور", "t_dino", "", 0xFFE0702E.toInt(), bname = "احفر الديناصور") { DinoDig(it) },
         Tile("لبّسي العروسة", "t_doll", "👗", 0xFFFF6FB5.toInt(), girlOnly = true) { Doll(it) },
         Tile("زيّني الكيكة", "t_cake", "🎂", 0xFFFF9EC7.toInt(), girlOnly = true) { Cake(it) },
         Tile("صالون الضوافر", "t_nails", "💅", 0xFFD16BFF.toInt(), girlOnly = true, minAge = 1) { Nails(it) },
         Tile("بيت العروسة", "t_house", "🏠", 0xFF7AC7FF.toInt(), girlOnly = true) { DollHouse(it) },
         Tile("حديقة الورد", "t_garden", "🌷", 0xFF7BD148.toInt(), girlOnly = true) { Garden(it) },
-        Tile("ازرع حديقتك", "t_grow", "", 0xFF5CBF5C.toInt()) { GrowG(it) },
+        Tile("ازرعي حديقتك", "t_grow", "", 0xFF5CBF5C.toInt(), bname = "ازرع حديقتك") { GrowG(it) },
         Tile("رجل التلج", "t_snowman", "", 0xFF6EC6FF.toInt()) { SnowG(it) },
         Tile("البازل", "t_puzzle", "#puzzle", 0xFFFFC83D.toInt()) { PuzzlePick(it) },
         Tile("مواسير المية", "t_pipes", "", 0xFF3D8BFF.toInt(), minAge = 1) { Pipes(it) },
@@ -2092,12 +2194,12 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("البولينج", "t_bowl", "", 0xFFFF9E3D.toInt(), minAge = 1) { Bowling(it) },
         Tile("الجولف", "t_golf", "", 0xFF4DD6B0.toInt(), minAge = 2) { Golf(it) },
         Tile("سباق العربيات", "t_race", "", 0xFFFF7A7A.toInt(), minAge = 1) { RaceGame(it) },
-        Tile("وصّل العربية", "t_parking", "", 0xFF4A5765.toInt(), minAge = 1) { ParkG(it) },
+        Tile("وصّلي العربية", "t_parking", "", 0xFF4A5765.toInt(), bname = "وصّل العربية", minAge = 1) { ParkG(it) },
         Tile("صياد السمك", "t_fish", "", 0xFF6ED3FF.toInt()) { FishGame(it) },
         Tile("شجرة الفاكهة", "t_fruitcatch", "", 0xFF7BD148.toInt()) { FruitCatch(it) },
         Tile("برج المكعبات", "t_tower", "", 0xFFFF9E3D.toInt()) { TowerGame(it) },
-        Tile("قلّد بالمكعبات", "t_blocks", "", 0xFFFF7A7A.toInt()) { BlocksG(it) },
-        Tile("قلّد الشكل", "t_copy", "", 0xFFFFC83D.toInt(), minAge = 1) { CopyG(it) },
+        Tile("قلّدي بالمكعبات", "t_blocks", "", 0xFFFF7A7A.toInt(), bname = "قلّد بالمكعبات") { BlocksG(it) },
+        Tile("قلّدي الشكل", "t_copy", "", 0xFFFFC83D.toInt(), bname = "قلّد الشكل", minAge = 1) { CopyG(it) },
         Tile("لعبة لايدو", "t_ludo", "", 0xFFE86ABE.toInt(), minAge = 1) { LudoGame(it) },
         Tile("الدومينو", "t_domino", "", 0xFF8E7CFF.toInt()) { DominoRun(it) },
         Tile("أربعة في صف", "t_fourrow", "", 0xFFFF6FB5.toInt(), minAge = 1) { FourRow(it) },
@@ -2106,22 +2208,22 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("أصوات الحيوانات", "t_animals", "🐮", 0xFFFFB067.toInt()) { Animals(it) },
         Tile("الحيوان وصغيره", "t_moms", "", 0xFFFFA94D.toInt()) { MomsQ(it) },
         Tile("بيوت الحيوانات", "t_homes", "", 0xFF7BD148.toInt()) { HomesG(it) },
-        Tile("أكّل الحيوان", "t_feed", "", 0xFF7BD148.toInt()) { FeedG(it) },
+        Tile("أكّلي الحيوان", "t_feed", "", 0xFF7BD148.toInt(), bname = "أكّل الحيوان") { FeedG(it) },
         Tile("بيانو الألوان", "t_piano", "🎹", 0xFF9B7BFF.toInt()) { Xylo(it) },
         Tile("إيقاع الطبلة", "t_rhythm", "", 0xFFE84A5F.toInt(), minAge = 1) { RhythmG(it) },
         Tile("وصّلي وطابقي", "t_match", "#match", 0xFF4DD6B0.toInt(), bname = "وصّل وطابق") { Match(it) },
         Tile("الحروف والأرقام", "t_letters", "#abc", 0xFFFF8AD8.toInt()) { Trace(it) },
-        Tile("اكتب الحروف الإنجليزية", "t_traceen", "", 0xFF6FA8FF.toInt(), minAge = 1) { TraceEn(it) },
-        Tile("اكتب الأرقام الإنجليزية", "t_tracenum", "", 0xFF4FA8E0.toInt(), minAge = 1) { TraceNum(it) },
+        Tile("اكتبي الحروف الإنجليزية", "t_traceen", "", 0xFF6FA8FF.toInt(), bname = "اكتب الحروف الإنجليزية", minAge = 1) { TraceEn(it) },
+        Tile("اكتبي الأرقام الإنجليزية", "t_tracenum", "", 0xFF4FA8E0.toInt(), bname = "اكتب الأرقام الإنجليزية", minAge = 1) { TraceNum(it) },
         Tile("توأم الحرف", "t_letters_twin", "", 0xFF8E7CFF.toInt(), minAge = 1) { TwinG(it) },
-        Tile("وصّل النقاط", "t_dots", "", 0xFFFF8A3D.toInt(), minAge = 1) { DotsG(it) },
-        Tile("فرقع الحروف", "t_abcpop", "", 0xFFFFD43B.toInt(), minAge = 1) { AbcPop(it) },
+        Tile("وصّلي النقاط", "t_dots", "", 0xFFFF8A3D.toInt(), bname = "وصّل النقاط", minAge = 1) { DotsG(it) },
+        Tile("فرقعي الحروف", "t_abcpop", "", 0xFFFFD43B.toInt(), bname = "فرقع الحروف", minAge = 1) { AbcPop(it) },
         Tile("عدّي معايا", "t_count", "🍎", 0xFFFF7A7A.toInt(), bname = "عدّ معايا") { Count(it) },
         Tile("فردي ولا زوجي", "t_oddeven", "", 0xFF2EC4B6.toInt(), minAge = 1) { OddEvenQ(it) },
         Tile("الرقم الناقص", "t_numgap", "", 0xFF6FA8FF.toInt(), minAge = 1) { NumGap(it) },
-        Tile("عدّ تنازلي", "t_countdown", "", 0xFFFF9E3D.toInt(), minAge = 1) { DownGame(it) },
+        Tile("عدّي تنازلي", "t_countdown", "", 0xFFFF9E3D.toInt(), bname = "عدّ تنازلي", minAge = 1) { DownGame(it) },
         Tile("لاقي الفرق", "t_diff", "🔍", 0xFF6FA8FF.toInt(), minAge = 1) { SpotDiff(it) },
-        Tile("ابحث عنها", "t_seek", "", 0xFF9B7BFF.toInt(), minAge = 1) { SeekG(it) },
+        Tile("ابحثي عنها", "t_seek", "", 0xFF9B7BFF.toInt(), bname = "ابحث عنها", minAge = 1) { SeekG(it) },
         Tile("من المختبئ؟", "t_hiding", "", 0xFF4CAF50.toInt(), minAge = 1) { HideG(it) },
         Tile("فين النجمة", "t_cups", "", 0xFF3D8BFF.toInt(), minAge = 1) { CupsG(it) },
         Tile("رتّبي بالألوان", "t_sort", "🌈", 0xFFB980FF.toInt(), bname = "رتّب بالألوان", minAge = 1) { Sort(it) },
@@ -2129,10 +2231,10 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("الأرقام والجمع", "t_sum", "#sum", 0xFF2EC4B6.toInt(), minAge = 1) { SumGame(it) },
         Tile("ناقص كام؟", "t_sub", "", 0xFF7E5CE0.toInt(), minAge = 1) { SubGame(it) },
         Tile("الألوان والأشكال", "t_shapes", "#shapes", 0xFFA66CFF.toInt(), minAge = 1) { ShapesColors(it) },
-        Tile("اخلط الألوان", "t_mixlab", "", 0xFFFF8A3D.toInt(), minAge = 1) { MixLab(it) },
+        Tile("اخلطي الألوان", "t_mixlab", "", 0xFFFF8A3D.toInt(), bname = "اخلط الألوان", minAge = 1) { MixLab(it) },
         Tile("الإنجليزي", "t_english", "#abcEn", 0xFF6FA8FF.toInt(), minAge = 1) { English(it) },
         Tile("الكبير والصغير", "t_bigsmall", "🐘", 0xFFFFA94D.toInt()) { BigSmall(it) },
-        Tile("رتّب الأحجام", "t_sizes", "", 0xFF4DD6B0.toInt(), minAge = 1) { SizesGame(it) },
+        Tile("رتّبي الأحجام", "t_sizes", "", 0xFF4DD6B0.toInt(), bname = "رتّب الأحجام", minAge = 1) { SizesGame(it) },
         Tile("الميزان", "t_seesaw", "", 0xFF8E7CFF.toInt()) { SeesawG(it) },
         Tile("إيه اللي ناقص؟", "t_pattern", "#pattern", 0xFF8E7CFF.toInt(), minAge = 1) { Pattern(it) },
         Tile("الأيام والفصول", "t_days", "📅", 0xFF7BD148.toInt(), minAge = 1) { DaysSeasons(it) },
@@ -2182,31 +2284,58 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("الكلمة الصح", "t_spell", "", 0xFF4DD6B0.toInt(), minAge = 2) { SpellQ(it) },
         Tile("نجومي", "t_stars", "⭐", 0xFFFFC83D.toInt()) { StarsScreen(it) }
     )
-    fun shownList(): List<Tile> = if (G.age >= 3) tiles else tiles.filter { !(it.girlOnly && !G.girl) && G.age >= it.minAge }
+    fun allShown(): List<Tile> = if (G.age >= 3) tiles else tiles.filter { !(it.girlOnly && !G.girl) && G.age >= it.minAge }
+    // v28: ٥ بيوت (أقسام) في الرئيسية. جوه كل بيت نفس الترتيب القديم
+    class House(val name: String, val key: String, val icon: String, val color: Int)
+    val ART_KEYS = setOf("t_board", "t_color", "t_cbn", "t_gallery", "t_doll", "t_cake", "t_nails", "t_house", "t_garden", "t_creature")
+    val HOUSES = arrayOf(
+        House("رسم وتلوين", "h_art", "t_color", 0xFFFF6FB5.toInt()),
+        House("ألعاب", "h_games", "t_puzzle", 0xFF3D8BFF.toInt()),
+        House("حروف وأرقام", "h_edu", "t_letters", 0xFF2EC4B6.toInt()),
+        House("حكايات", "h_stories", "t_stories", 0xFF6D3FC8.toInt()),
+        House("نجومي", "t_stars", "t_stars", 0xFFFFA000.toInt()),
+        House("جديد", "h_new", "", 0xFFE84A5F.toInt()))
+    fun secOf(k: String): Int = if (ART_KEYS.contains(k)) 0 else if (STORY_KEYS.contains(k)) 3 else if (k == "t_stars") 4 else if (isEdu(k)) 2 else 1
+    val sec: Int get() = a.homeSec
+    fun shownList(): List<Tile> { val all = allShown(); return when (sec) { -1 -> emptyList(); 5 -> all.filter { Fresh.isNew(it.key) }; else -> all.filter { secOf(it.key) == sec } } }
+    fun houses(): List<Int> { val l = arrayListOf(0, 1, 2, 3, 4); if (allShown().any { Fresh.isNew(it.key) }) l.add(0, 5); return l }
+    var hList: List<Int> = emptyList(); val hRects = ArrayList<RectF>(); val backR = RectF()
+    /** v28: أول دوسة على اللعبة بتقول اسمها وتكبّرها، والدوسة التانية بتفتحها */
+    var selI = -1
+    fun cols(w: Int): Int { val wd = w / dn; return if (wd < 600f) 2 else (wd / 220f).toInt().coerceIn(3, 5) }
     var shown: List<Tile> = tiles
     var eduN = 0; val hdrs = ArrayList<Pair<String, RectF>>()
     val lockR = RectF(); val starR = RectF(); var holdT = -1f; var lockHint = 0f
     val rects = ArrayList<RectF>()
     var headH = 0f
     var downI = -1; var dx = 0f; var dy = 0f
+    fun hCols(w: Int) = if (w / dn < 600f) 1 else 2
+    fun hH(w: Int) = min(w / hCols(w).toFloat() * 0.34f, dp(150f)).coerceAtLeast(dp(96f))
     override fun onMeasure(wm: Int, hm: Int) {
         val w = MeasureSpec.getSize(wm); val sh = resources.displayMetrics.heightPixels
-        val cols = if (w > sh) 4 else 2
+        val cols = cols(w)
         val tw = w / cols.toFloat(); val th = tw * 0.92f
-        headH = min(sh * 0.2f, tw * 0.75f)
+        headH = min(sh * 0.2f, min(tw, dp(260f)) * 0.75f).coerceAtLeast(dp(96f))
         order()
-        val rows = (shown.size + cols - 1) / cols
-        setMeasuredDimension(w, max(sh, (headH + dp(2f) + rows * th + dp(24f)).toInt()))
+        val hh = if (sec < 0) { hList = houses(); val hc = hCols(w); ((hList.size + hc - 1) / hc) * (hH(w) + dp(14f)) + dp(10f) } else dp(84f) + ((shown.size + cols - 1) / cols) * th
+        setMeasuredDimension(w, max(sh, (headH + dp(2f) + hh + dp(24f)).toInt()))
     }
     override fun layout() {
         btns.remove(home)
-        val sh = resources.displayMetrics.heightPixels
-        val cols = if (W > sh) 4 else 2
+        val cols = cols(W)
         val tw = W / cols.toFloat(); val th = tw * 0.92f; val g = dp(8f)
-        rects.clear(); hdrs.clear()
+        rects.clear(); hdrs.clear(); hRects.clear(); backR.setEmpty()
+        if (sec < 0) {
+            hList = houses(); val hc = hCols(W); val m = dp(16f); val hw = (W - m * (hc + 1)) / hc; val hh = hH(W)
+            for (i in hList.indices) { val col = i % hc; val rowI = i / hc; val x1 = W - m - col * (hw + m); val y0 = headH + dp(8f) + rowI * (hh + dp(14f)); hRects.add(RectF(x1 - hw, y0, x1, y0 + hh)) }
+            return
+        }
+        // زرار الرجوع للبيوت (٦٤dp على الأقل وحواليه حلقة بيضا)
+        val bs = dp(68f); backR.set(W - dp(12f) - bs, headH + dp(6f), W - dp(12f), headH + dp(6f) + bs)
+        val top0 = headH + dp(84f)
         for (i in shown.indices) {
             val col = i % cols; val rowI = i / cols; val x1 = W - col * tw
-            val yo = headH + dp(2f) + rowI * th
+            val yo = top0 + rowI * th
             rects.add(RectF(x1 - tw + g, yo + g, x1 - g, yo + th - g))
         }
     }
@@ -2243,8 +2372,25 @@ class Home(a: MainActivity) : Screen(a) {
         shown = all.sortedWith(compareBy({ grpOf(it.key) }, { it.minAge }, { ORD[it.key] ?: 5000 }))
         eduN = shown.count { isEdu(it.key) }
     }
+    fun drawHouse(c: Canvas, r: RectF, hs: House, down: Boolean) {
+        if (down) { c.save(); c.scale(0.95f, 0.95f, r.centerX(), r.centerY()) }
+        // سقف البيت
+        val roofH = r.height() * 0.30f; val body = RectF(r.left, r.top + roofH * 0.55f, r.right, r.bottom)
+        val path = Path(); path.moveTo(r.left - dp(4f), body.top + dp(10f)); path.lineTo(r.centerX(), r.top - dp(2f)); path.lineTo(r.right + dp(4f), body.top + dp(10f)); path.close()
+        p.style = Paint.Style.FILL; p.color = K.darker(hs.color, 0.72f); c.drawPath(path, p)
+        box(c, body, hs.color)
+        val s = body.height() * 0.62f; val ix = body.right - body.height() * 0.62f; val iy = body.centerY()
+        // الدايرة البيضا ورا الرسمة
+        p.color = 0x40FFFFFF; c.drawCircle(ix, iy, s * 0.62f, p)
+        if (hs.icon.isNotEmpty()) Ico.icon(c, hs.icon, RectF(ix - s * 0.5f, iy - s * 0.5f, ix + s * 0.5f, iy + s * 0.5f), K.WHITE, Ico.acc(hs.color))
+        else emoji(c, "✨", ix, iy, s * 0.7f)
+        val tx = (body.left + ix - s * 0.62f) / 2f
+        label(c, hs.name, tx, iy, min(body.height() * 0.30f, (ix - s * 0.62f - body.left) / max(3, hs.name.length) * 1.9f), K.WHITE)
+        if (hs.key == "h_new") drawNew(c, body)
+        if (down) c.restore()
+    }
     override fun paint(c: Canvas) {
-        drawBg(c, 0xFFFFE3F1.toInt(), 0xFFE9DDFF.toInt()); sparkleBg(c, 3, 30)
+        val hb = K.homeBg(); drawBg(c, hb[0], hb[1]); sparkleBg(c, 3, 30)
         // اللوجو
         val logo = Img.get("icon.webp")
         val ls = headH * 0.78f
@@ -2261,9 +2407,24 @@ class Home(a: MainActivity) : Screen(a) {
             c.drawCircle(gx, gy, gr, sp)
             for (k in 0 until 8) { c.save(); c.rotate(k * 45f, gx, gy); c.drawLine(gx, gy - gr, gx, gy - gr * 1.5f, sp); c.restore() }
         }
+        if (sec < 0) { for (i in hList.indices) if (i < hRects.size) drawHouse(c, hRects[i], HOUSES[hList[i]], i == downI); return }
+        // رأس القسم: زرار البيوت + اسم القسم
+        run {
+            val r = backR; val i = dp(4f); val rad = min(r.width(), r.height()) * 0.28f
+            p.style = Paint.Style.FILL; p.color = K.WHITE; c.drawRoundRect(RectF(r.left - i, r.top - i, r.right + i, r.bottom + i), rad + i, rad + i, p)
+            box(c, r, K.PURPLE, downI == -2)
+            val q = min(r.width(), r.height()) * 0.3f; Ic.draw(c, "home", RectF(r.centerX() - q, r.centerY() - q, r.centerX() + q, r.centerY() + q), K.WHITE)
+            val hs = HOUSES[sec.coerceIn(0, HOUSES.size - 1)]
+            label(c, hs.name, (W - dp(100f)) / 2f + dp(10f), backR.centerY(), dp(26f), if (darkNow) 0xFFE9E1FF.toInt() else K.PURPLE_D)
+        }
         for (i in shown.indices) {
             val t = shown[i]; val r = rects[i]
-            if (i == downI) { c.save(); c.scale(0.93f, 0.93f, r.centerX(), r.centerY()) }
+            if (i == selI) {
+                c.save(); c.scale(1.06f, 1.06f, r.centerX(), r.centerY())
+                p.style = Paint.Style.STROKE; p.strokeWidth = dp(6f); p.color = K.GOLD
+                val rad = min(r.width(), r.height()) * 0.28f; val o = dp(5f)
+                c.drawRoundRect(RectF(r.left - o, r.top - o, r.right + o, r.bottom + o), rad + o, rad + o, p); p.style = Paint.Style.FILL
+            } else if (i == downI) { c.save(); c.scale(0.93f, 0.93f, r.centerX(), r.centerY()) }
             box(c, r, t.color)
             val fresh = Fresh.isNew(t.key)
             val iconS = r.height() * (if (fresh) 0.40f else 0.42f); val cx = r.centerX(); val cy = r.top + r.height() * (if (fresh) 0.405f else 0.4f)
@@ -2271,7 +2432,14 @@ class Home(a: MainActivity) : Screen(a) {
             val nm = if (!G.girl && t.bname.isNotEmpty()) t.bname else t.name
             pillLabel(c, nm, cx, r.top + r.height() * 0.92f, r.width() * 0.84f, r.height() * 0.155f)
             if (fresh) drawNew(c, r)
-            if (i == downI) c.restore()
+            if (i == selI) {
+                // «▶ يلا» على اللعبة المختارة: دوسة كمان تفتحها
+                val pw = r.width() * 0.42f; val ph = r.height() * 0.2f
+                val pr = RectF(r.left + dp(6f), r.top + dp(6f), r.left + dp(6f) + pw, r.top + dp(6f) + ph)
+                p.color = K.GOLD; c.drawRoundRect(pr, ph / 2f, ph / 2f, p)
+                label(c, "▶ يلا", pr.centerX(), pr.centerY(), ph * 0.55f, K.WHITE)
+            }
+            if (i == downI || i == selI) c.restore()
         }
     }
     fun drawNew(c: Canvas, r: RectF) {
@@ -2322,13 +2490,26 @@ class Home(a: MainActivity) : Screen(a) {
     override fun step(dt: Float): Boolean {
         return false
     }
+    fun openHouse(h: Int) {
+        if (h == 4) { Snd.click(); Snd.say("t_stars"); a.openTile { StarsScreen(a) }; return }
+        Snd.click(); Tts.sayKey(HOUSES[h].key); a.homeSec = h; a.resetScroll = true; a.goHome()
+    }
     override fun touch(e: MotionEvent) {
-        if (e.actionMasked == MotionEvent.ACTION_UP && lockR.contains(e.x, e.y) && downI < 0) { Snd.click(); a.show(SettingsScreen(a)); return }
-        if (e.actionMasked == MotionEvent.ACTION_UP && starR.contains(e.x, e.y) && downI < 0) { Snd.click(); Snd.say("t_stars"); a.show(StarsScreen(a)); return }
+        val none = downI == -1
+        if (e.actionMasked == MotionEvent.ACTION_UP && lockR.contains(e.x, e.y) && none) { Snd.click(); a.show(SettingsScreen(a)); return }
+        if (e.actionMasked == MotionEvent.ACTION_UP && starR.contains(e.x, e.y) && none) { Snd.click(); Snd.say("t_stars"); a.openTile { StarsScreen(a) }; return }
+        val list = if (sec < 0) hRects else rects
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { downI = rects.indexOfFirst { it.contains(e.x, e.y) }; dx = e.x; dy = e.y; invalidate() }
-            MotionEvent.ACTION_MOVE -> if (downI >= 0 && hypot(e.x - dx, e.y - dy) > dp(16f)) { downI = -1; invalidate() }
-            MotionEvent.ACTION_UP -> { val i = downI; downI = -1; invalidate(); if (i >= 0 && rects[i].contains(e.x, e.y)) { Snd.click(); Fresh.entered(shown[i].key); Snd.say(shown[i].key); a.openTile { shown[i].make(a) } } }
+            MotionEvent.ACTION_DOWN -> { downI = if (sec >= 0 && backR.contains(e.x, e.y)) -2 else list.indexOfFirst { it.contains(e.x, e.y) }; dx = e.x; dy = e.y; invalidate() }
+            MotionEvent.ACTION_MOVE -> if (downI != -1 && hypot(e.x - dx, e.y - dy) > dp(16f)) { downI = -1; invalidate() }
+            MotionEvent.ACTION_UP -> {
+                val i = downI; downI = -1; invalidate()
+                if (i == -2) { if (backR.contains(e.x, e.y)) { Snd.click(); a.homeSec = -1; a.resetScroll = true; a.goHome() }; return }
+                if (i < 0 || i >= list.size || !list[i].contains(e.x, e.y)) return
+                if (sec < 0) { openHouse(hList[i]); return }
+                if (selI != i) { selI = i; Snd.pop(); Snd.say(shown[i].key); invalidate(); return }
+                selI = -1; Snd.click(); Fresh.entered(shown[i].key); a.openTile { shown[i].make(a) }
+            }
             MotionEvent.ACTION_CANCEL -> { downI = -1; invalidate() }
         }
     }
@@ -2384,7 +2565,7 @@ class OddEvenQ(a: MainActivity) : Quiz(a) {
 
 // ---------- ركّب المخلوق ----------
 class Creature(a: MainActivity) : Screen(a) {
-    override val title = "ركّب المخلوق"
+    override val title = G.t("ركّبي المخلوق", "ركّب المخلوق")
     override val titleKey = "t_creature"
     var parts = 2
     var id = IntArray(4)
@@ -2516,7 +2697,7 @@ class Creature(a: MainActivity) : Screen(a) {
                 var same = true
                 for (i in 0 until parts) if (id[i] % 4 != w[i] % 4) same = false
                 if (same) { Snd.chime(); Lv.won(this, "creature", "برافو"); cfg() }
-                else { Snd.boop(); a.fx.celebrate("شوف الشكل الصغير فوق 👆", false, false) }
+                else { Snd.boop(); a.fx.celebrate(G.t("شوفي الشكل الصغير فوق 👆", "شوف الشكل الصغير فوق 👆"), false, false) }
             }
         }
     }
@@ -2524,7 +2705,7 @@ class Creature(a: MainActivity) : Screen(a) {
 
 // ---------- احفر الديناصور ----------
 class DinoDig(a: MainActivity) : Screen(a) {
-    override val title = "احفر الديناصور"
+    override val title = G.t("احفري الديناصور", "احفر الديناصور")
     override val titleKey = "t_dino"
     var cols = 4; var rowsN = 4
     var dug = FloatArray(16)
@@ -2592,7 +2773,7 @@ class DinoDig(a: MainActivity) : Screen(a) {
             c.drawCircle(x + cw * 0.35f, y + ch * 0.4f, cw * 0.08f, p)
         }
         c.restore()
-        label(c, "احفر بصوابعك", W / 2f, H - dp(10f), dp(15f), K.PURPLE_D)
+        label(c, G.t("احفري بصوابعك", "احفر بصوابعك"), W / 2f, H - dp(10f), dp(15f), K.PURPLE_D)
         levelPips(c, Lv.max(), Lv.get("dino"))
     }
     override fun step(dt: Float): Boolean {
@@ -2605,7 +2786,7 @@ class DinoDig(a: MainActivity) : Screen(a) {
                 if (tx > x - dp(6f) && tx < x + cw + dp(6f) && ty > y - dp(6f) && ty < y + ch + dp(6f)) { dug[i] = min(1f, dug[i] + dt * 3.2f); any = true }
             }
         }
-        if (!done && dug.isNotEmpty() && dug.all { it > 0.92f }) { done = true; Snd.chime(); later(500) { Lv.won(this, "dino", "لقيت الديناصور"); later(2200) { cfg() } } }
+        if (!done && dug.isNotEmpty() && dug.all { it > 0.92f }) { done = true; Snd.chime(); later(500) { Lv.won(this, "dino", G.t("لقيتي الديناصور", "لقيت الديناصور")); later(2200) { cfg() } } }
         return any || touching
     }
     override fun touch(e: MotionEvent) {
@@ -2619,6 +2800,7 @@ class DinoDig(a: MainActivity) : Screen(a) {
 
 // ---------- شجرة الفاكهة ----------
 class FruitCatch(a: MainActivity) : Screen(a) {
+    override val holdHome = true   // v28: دوسة مطوّلة نص ثانية على البيت
     override val title = "شجرة الفاكهة"
     override val titleKey = "t_fruitcatch"
     class F(var x: Float, var y: Float, var vy: Float, var rot: Float, var vr: Float, var c: Int)
@@ -2776,7 +2958,7 @@ class Pipes(a: MainActivity) : Screen(a) {
         p.color = 0xFF2EC4B6.toInt()
         c.drawCircle(area.left - dp(2f), area.top + (mid + 0.5f) * cs, cs * 0.22f, p)
         c.drawCircle(area.right + dp(2f), area.top + (mid + 0.5f) * cs, cs * 0.22f, p)
-        label(c, "وصّل المية من الصنبور للآخر", W / 2f, H - dp(8f), dp(14f), K.PURPLE_D)
+        label(c, G.t("وصّلي المية من الصنبور للآخر", "وصّل المية من الصنبور للآخر"), W / 2f, H - dp(8f), dp(14f), K.PURPLE_D)
         levelPips(c, Lv.max(), Lv.get("pipes"))
     }
     override fun touch(e: MotionEvent) {
@@ -2849,7 +3031,7 @@ class DominoRun(a: MainActivity) : Screen(a) {
             c.restore()
             p.color = 0x22000000; c.drawOval(RectF(xs[i] - domW * 0.6f, ys[i] - domH * 0.06f, xs[i] + domW * 0.6f, ys[i] + domH * 0.06f), p)
         }
-        if (fall < 0f) label(c, "دوس على أول واحدة 👆", W / 2f, H - dp(8f), dp(16f), K.PURPLE_D)
+        if (fall < 0f) label(c, G.t("دوسي على أول واحدة 👆", "دوس على أول واحدة 👆"), W / 2f, H - dp(8f), dp(16f), K.PURPLE_D)
         levelPips(c, Lv.max(), Lv.get("domino"))
     }
     override fun step(dt: Float): Boolean {
@@ -2931,7 +3113,7 @@ class FourRow(a: MainActivity) : Screen(a) {
                 p.color = 0x66FFFFFF; c.drawCircle(x - cs * 0.1f, y - cs * 0.1f, cs * 0.1f, p)
             }
         }
-        val msg = when (over) { 1 -> "برافو! كسبتي 🎉"; 2 -> "الكمبيوتر كسب، جرّبي تاني"; 3 -> "تعادل"; else -> if (turn == 1) "دورك، دوسي على عمود" else "الكمبيوتر بيلعب..." }
+        val msg = when (over) { 1 -> G.t("برافو! كسبتي 🎉", "برافو! كسبت 🎉"); 2 -> G.t("الكمبيوتر كسب، جرّبي تاني", "الكمبيوتر كسب، جرّب تاني"); 3 -> "تعادل"; else -> if (turn == 1) G.t("دورك، دوسي على عمود", "دورك، دوس على عمود") else "الكمبيوتر بيلعب..." }
         label(c, msg, W / 2f, H - dp(22f), dp(16f), K.PURPLE_D)
         levelPips(c, Lv.max(), Lv.get("fourrow"))
     }
@@ -4482,6 +4664,7 @@ class Memory(a: MainActivity) : Screen(a) {
 
 // ====================== فرقعي البلالين ======================
 class Balloons(a: MainActivity) : Screen(a) {
+    override val holdHome = true   // v28: دوسة مطوّلة نص ثانية على البيت
     override val title = G.t("فرقعي البلالين", "فرقع البلالين")
     override val titleKey = "t_balloons"
     class B(var x: Float, var y: Float, val c: Int, val name: String, val s: Float, val v: Float, val ph: Float)
@@ -4519,6 +4702,7 @@ class Balloons(a: MainActivity) : Screen(a) {
 
 // ====================== صندوق الفقاقيع (بوب إت) ======================
 class PopIt(a: MainActivity) : Screen(a) {
+    override val holdHome = true   // v28: دوسة مطوّلة نص ثانية على البيت
     override val title = "صندوق الفقاقيع"
     override val titleKey = "t_bubbles"
     var cols = 5; var rows = 7; var shape = 0
@@ -4900,7 +5084,7 @@ class Trace(a: MainActivity) : TraceBase(a) {
 }
 
 class TraceEn(a: MainActivity) : TraceBase(a) {
-    override val title = "اكتب الحروف الإنجليزية"
+    override val title = G.t("اكتبي الحروف الإنجليزية", "اكتب الحروف الإنجليزية")
     override val titleKey = "t_traceen"
     override val LET = Array(26) { ('A' + it).toString() }
     override val rtl = false
@@ -4909,7 +5093,7 @@ class TraceEn(a: MainActivity) : TraceBase(a) {
 }
 
 class TraceNum(a: MainActivity) : TraceBase(a) {
-    override val title = "اكتب الأرقام الإنجليزية"
+    override val title = G.t("اكتبي الأرقام الإنجليزية", "اكتب الأرقام الإنجليزية")
     override val titleKey = "t_tracenum"
     override val NUM = Array(9) { (it + 1).toString() }
     override val rtl = false
@@ -4919,7 +5103,7 @@ class TraceNum(a: MainActivity) : TraceBase(a) {
 
 // ---------- وصّل النقاط ----------
 class DotsG(a: MainActivity) : Screen(a) {
-    override val title = "وصّل النقاط"
+    override val title = G.t("وصّلي النقاط", "وصّل النقاط")
     override val titleKey = "t_dots"
     val SHAPES = arrayOf(
         floatArrayOf(50f, 4f, 62f, 34f, 94f, 38f, 70f, 58f, 78f, 92f, 50f, 74f, 22f, 92f, 30f, 58f, 6f, 38f, 38f, 34f),
@@ -5021,7 +5205,7 @@ class RhythmG(a: MainActivity) : Screen(a) {
     fun tol() = (laneR - laneL) * (0.085f - 0.012f * Lv.band())
     override fun paint(c: Canvas) {
         drawBg(c, 0xFFEAF6FF.toInt(), 0xFFF3E9FF.toInt())
-        label(c, "دوس على الطبلة لما النغمة توصل للخط", W / 2f, topH + dp(30f), dp(15f), K.PURPLE_D)
+        label(c, G.t("دوسي على الطبلة لما النغمة توصل للخط", "دوس على الطبلة لما النغمة توصل للخط"), W / 2f, topH + dp(30f), dp(15f), K.PURPLE_D)
         val lr = RectF(laneL, laneY - rad * 2.2f, laneR, laneY + rad * 2.2f)
         p.style = Paint.Style.FILL; p.color = 0x55FFFFFF.toInt(); c.drawRoundRect(lr, rad * 1.2f, rad * 1.2f, p)
         sp.color = 0xFF8E7CFF.toInt(); sp.strokeWidth = dp(3f); sp.pathEffect = DashPathEffect(floatArrayOf(dp(6f), dp(6f)), 0f)
@@ -5121,7 +5305,7 @@ class WashG(a: MainActivity) : Screen(a) {
             sp.color = 0x66A8D8FF; sp.strokeWidth = dp(1.5f); c.drawCircle(b[0], b[1], b[2], sp)
         }
         p.style = Paint.Style.FILL
-        label(c, if (won) "نضيف! 🛁" else "افرك لحد ما يبقى نضيف", W / 2f, area.bottom - dp(14f), dp(14f), K.PURPLE_D)
+        label(c, if (won) "نضيف! 🛁" else G.t("افركي لحد ما يبقى نضيف", "افرك لحد ما يبقى نضيف"), W / 2f, area.bottom - dp(14f), dp(14f), K.PURPLE_D)
     }
     override fun touch(e: MotionEvent) {
         if (won || e.actionMasked != MotionEvent.ACTION_MOVE) return
@@ -5145,7 +5329,7 @@ class WashG(a: MainActivity) : Screen(a) {
 
 // ---------- ازرع حديقتك ----------
 class GrowG(a: MainActivity) : Screen(a) {
-    override val title = "ازرع حديقتك"
+    override val title = G.t("ازرعي حديقتك", "ازرع حديقتك")
     override val titleKey = "t_grow"
     var stage = 0; var water = 0f; var need = 1.2f; var grow = 0f
     val pot = RectF(); var flowerCol = 0xFFFF6FB5.toInt(); var sway = 0f; var drops = 0f
@@ -5196,7 +5380,7 @@ class GrowG(a: MainActivity) : Screen(a) {
             }
         }
         p.style = Paint.Style.FILL
-        val msg = when (stage) { 0 -> "دوس على التراب عشان تزرع"; 1 -> "اسقي الزرعة 💧"; 2 -> "بتكبر..."; else -> "طلعت وردة! 🌸" }
+        val msg = when (stage) { 0 -> G.t("دوسي على التراب عشان تزرعي", "دوس على التراب عشان تزرع"); 1 -> "اسقي الزرعة 💧"; 2 -> "بتكبر..."; else -> "طلعت وردة! 🌸" }
         label(c, msg, W / 2f, H - dp(24f), dp(16f), K.PURPLE_D)
         if (stage == 1) {
             val bw = W * 0.6f; val r = RectF(W / 2f - bw / 2f, pot.bottom + dp(10f), W / 2f + bw / 2f, pot.bottom + dp(26f))
@@ -5267,7 +5451,7 @@ class SnowG(a: MainActivity) : Screen(a) {
         for (p in parts) if (p.id in placed) drawPart(c, p, p.tx, p.ty)
         if (dragI >= 0) drawPart(c, parts[dragI], dx, dy)
         for (p in parts) if (p.id !in placed && p.id != dragI) { val tp = trayPos(parts.indexOf(p)); drawPart(c, p, tp[0], tp[1]) }
-        label(c, if (won) "خلص! ⛄" else "اسحب القطع مكانها", W / 2f, tray.top - dp(14f), dp(15f), K.PURPLE_D)
+        label(c, if (won) "خلص! ⛄" else G.t("اسحبي القطع مكانها", "اسحب القطع مكانها"), W / 2f, tray.top - dp(14f), dp(15f), K.PURPLE_D)
     }
     fun drawPart(c: Canvas, pt: Part, x: Float, y: Float) {
         p.style = Paint.Style.FILL
@@ -5308,7 +5492,7 @@ class SnowG(a: MainActivity) : Screen(a) {
 
 // ---------- وصّل العربية ----------
 class ParkG(a: MainActivity) : Screen(a) {
-    override val title = "وصّل العربية"
+    override val title = G.t("وصّلي العربية", "وصّل العربية")
     override val titleKey = "t_parking"
     val slots = ArrayList<RectF>(); val cars = ArrayList<Int>()
     var empty = 0; var cx = 0f; var cy = 0f; var cw = 0f; var ch = 0f
@@ -5351,7 +5535,7 @@ class ParkG(a: MainActivity) : Screen(a) {
         }
         c.save(); if (shake > 0f) c.translate(sin(shake * 40f) * dp(7f) * shake, 0f)
         carShape(c, cx, cy, cw, ch, 0xFFE84A5F.toInt()); c.restore()
-        label(c, if (won) "وصلت! 🚗" else "اسحب العربية للمكان الفاضي", W / 2f, laneY - ch * 0.9f - dp(16f), dp(15f), K.WHITE)
+        label(c, if (won) "وصلت! 🚗" else G.t("اسحبي العربية للمكان الفاضي", "اسحب العربية للمكان الفاضي"), W / 2f, laneY - ch * 0.9f - dp(16f), dp(15f), K.WHITE)
         p.style = Paint.Style.FILL
     }
     fun carShape(c: Canvas, x: Float, y: Float, w: Float, h: Float, col: Int) {
@@ -5393,7 +5577,7 @@ val AR_LETTERS = arrayOf("ا", "ب", "ت", "ث", "ج", "ح", "خ", "د", "ذ", "
 
 // ---------- قلّد الشكل ----------
 class CopyG(a: MainActivity) : Screen(a) {
-    override val title = "قلّد الشكل"
+    override val title = G.t("قلّدي الشكل", "قلّد الشكل")
     override val titleKey = "t_copy"
     var target = BooleanArray(9); var mine = BooleanArray(9)
     val tc = ArrayList<RectF>(); val bc = ArrayList<RectF>(); var won = false
@@ -5454,7 +5638,7 @@ class CopyG(a: MainActivity) : Screen(a) {
 
 // ---------- قلّد بالمكعبات (بناء بارتفاع زي الشكل) ----------
 class BlocksG(a: MainActivity) : Screen(a) {
-    override val title = "قلّد بالمكعبات"
+    override val title = G.t("قلّدي بالمكعبات", "قلّد بالمكعبات")
     override val titleKey = "t_blocks"
     val COLS = 4; val MAXR = 4
     var target = IntArray(4); var mine = IntArray(4)
@@ -5500,7 +5684,7 @@ class BlocksG(a: MainActivity) : Screen(a) {
         }
         p.style = Paint.Style.FILL; p.color = 0x99FFFFFF.toInt()
         c.drawRect(RectF(baseX, baseY, baseX + cell * COLS, baseY + dp(6f)), p)
-        label(c, if (won) "بنيت زي الشكل! 🎉" else Lv.txt("blocks"), W / 2f, H - dp(10f), dp(13f), K.PURPLE_D)
+        label(c, if (won) G.t("بنيتي زي الشكل! 🎉", "بنيت زي الشكل! 🎉") else Lv.txt("blocks"), W / 2f, H - dp(10f), dp(13f), K.PURPLE_D)
     }
     override fun touch(e: MotionEvent) {
         if (e.actionMasked != MotionEvent.ACTION_UP || won || cell <= 0f) return
@@ -5558,7 +5742,7 @@ class HomesG(a: MainActivity) : Screen(a) {
             animal(c, kinds[i], px, py, s * 0.62f)
         }
         p.style = Paint.Style.FILL
-        label(c, if (won) "كل حيوان في بيته! 🎉" else "خد كل حيوان لبيته", W / 2f, H - dp(14f), dp(15f), K.PURPLE_D)
+        label(c, if (won) "كل حيوان في بيته! 🎉" else G.t("خدي كل حيوان لبيته", "خد كل حيوان لبيته"), W / 2f, H - dp(14f), dp(15f), K.PURPLE_D)
     }
     fun animal(c: Canvas, kind: Int, cx: Float, cy: Float, sz: Float) {
         val b = Img.photo(Zoo.NAMES[kind])
@@ -5606,7 +5790,7 @@ class HomesG(a: MainActivity) : Screen(a) {
 
 // ---------- ابحث عنها ----------
 class SeekG(a: MainActivity) : Screen(a) {
-    override val title = "ابحث عنها"
+    override val title = G.t("ابحثي عنها", "ابحث عنها")
     override val titleKey = "t_seek"
     val items = ArrayList<IntArray>(); var target = IntArray(3); var won = false
     val grid = ArrayList<RectF>(); var cell = 0f; val card = RectF(); var found = -1
@@ -5645,7 +5829,7 @@ class SeekG(a: MainActivity) : Screen(a) {
         if (grid.size < 9) return
         box(c, card, K.WHITE)
         drawItem(c, target, card.centerX(), card.centerY(), card.width() * 0.34f)
-        label(c, "دوّر على دي", W / 2f, card.bottom + dp(14f), dp(14f), K.PURPLE_D)
+        label(c, G.t("دوّري على دي", "دوّر على دي"), W / 2f, card.bottom + dp(14f), dp(14f), K.PURPLE_D)
         for (i in grid.indices) {
             val r = grid[i]
             p.style = Paint.Style.FILL; p.color = if (i == found) 0xFF9EE493.toInt() else 0x66FFFFFF
@@ -5702,7 +5886,7 @@ class HideG(a: MainActivity) : Screen(a) {
         c.drawCircle(ar.left + w + dp(10f), ar.top, s * 0.55f, p)
         c.drawCircle(ar.left + w + dp(14f), ar.centerY(), s * 0.5f, p)
         p.style = Paint.Style.FILL
-        label(c, if (won) "لقيته! 🎉" else "بص كويس ودوس على اللي مستخبي", W / 2f, H - dp(20f), dp(15f), K.PURPLE_D)
+        label(c, if (won) G.t("لقيتيه! 🎉", "لقيته! 🎉") else G.t("بصّي كويس ودوسي على اللي مستخبي", "بص كويس ودوس على اللي مستخبي"), W / 2f, H - dp(20f), dp(15f), K.PURPLE_D)
     }
     override fun step(dt: Float): Boolean {
         if (shake > 0f) shake = max(0f, shake - dt * 2f)
@@ -7065,6 +7249,9 @@ object Gal {
     const val PERM = "android.permission.WRITE_EXTERNAL_STORAGE"
     val pending = ArrayList<File>()
     var asked = false
+    @Volatile var denied = false
+    /** v28: أندرويد ٦–٩ والصلاحية مرفوضة → كارت للأب في الإعدادات */
+    fun blocked(a: MainActivity): Boolean = Build.VERSION.SDK_INT in 23..28 && denied && a.checkCallingOrSelfPermission(PERM) != PackageManager.PERMISSION_GRANTED
     fun export(a: MainActivity, f: File): Boolean = try {
         if (Build.VERSION.SDK_INT >= 29) {
             val cv = ContentValues()
@@ -7101,59 +7288,101 @@ object Gal {
 class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a) {
     val girlR = RectF(); val boyR = RectF(); val ageR = ArrayList<RectF>(); val thR = ArrayList<RectF>()
     val clearR = RectF(); val updR = RectF(); val goR = RectF(); val logR = RectF(); var hold = -1f; var holdUpd = false
+    val bakR = RectF(); val resR = RectF(); val noteR = RectF()
     override val title = "الإعدادات"
     // العنوان بيتكتب فوق من الأساس
     val AGE = arrayOf("٣-٤", "٥ سنين", "٧-٨", "الكل")
+    // v28: الإعدادات بتتسحب لفوق وتحت (الموبايلات الصغيرة)، وزرار «يلا نبدأ» ثابت تحت ودايمًا باين
+    var sy = 0f; var contentH = 0f; var downY = 0f; var downSy = 0f; var dragging = false; var downX = 0f
+    fun viewTop() = topH
+    fun viewBot() = if (firstRun) goR.top - dp(8f) else H.toFloat()
+    fun maxSy() = max(0f, contentH - (viewBot() - viewTop()))
+    /** ملاحظات للبابا/الماما (مش للطفل): مفيش صوت عربي على الموبايل، أو حفظ الرسومات مقفول */
+    fun notes(): List<String> {
+        val l = ArrayList<String>()
+        if (Tts.done && !Tts.ready()) l.add("ملحوظة للبابا/الماما: الموبايل مفيهوش صوت عربي، فشوية كلام جديد مش هيتقال. من إعدادات الموبايل ← اللغة ← تحويل النص لكلام، نزّلوا العربي.")
+        if (Gal.blocked(a)) l.add("ملحوظة للبابا/الماما: صلاحية حفظ الصور مقفولة، فالرسومات بتتحفظ جوه «معرض رسوماتي» بس. لو عايزينها في الاستوديو: إعدادات الموبايل ← التطبيقات ← A2R Kids ← الأذونات ← التخزين.")
+        return l
+    }
+    var noteLines: List<String> = emptyList()
+    val noteP = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { color = K.INK; typeface = Typeface.DEFAULT_BOLD }
+    var noteLay: StaticLayout? = null
     override fun layout() {
         val m = dp(14f); var y = topH + dp(12f)
+        if (firstRun) { val gh = dp(64f); goR.set(m, H - m - gh, W - m, H - m) }
         val w = (W - m * 3) / 2f
-        girlR.set(W - m - w, y, W - m, y + dp(88f)); boyR.set(m, y, m + w, y + dp(88f))
-        y += dp(88f) + dp(38f)
+        girlR.set(W - m - w, y, W - m, y + dp(80f)); boyR.set(m, y, m + w, y + dp(80f))
+        y += dp(80f) + dp(38f)
         ageR.clear(); val aw = (W - m * 2 - dp(8f) * 3) / 4f
-        for (i in 0 until 4) { val x1 = W - m - i * (aw + dp(8f)); ageR.add(RectF(x1 - aw, y, x1, y + dp(62f))) }
-        y += dp(62f) + dp(38f)
-        thR.clear(); val tw = (W - m * 2 - dp(8f) * 3) / 4f
-        for (i in 0 until 4) { val x1 = W - m - i * (tw + dp(8f)); thR.add(RectF(x1 - tw, y, x1, y + tw)) }
-        y += tw + dp(30f)
+        for (i in 0 until 4) { val x1 = W - m - i * (aw + dp(8f)); ageR.add(RectF(x1 - aw, y, x1, y + dp(58f))) }
+        y += dp(58f) + dp(38f)
+        thR.clear(); val tw = min((W - m * 2 - dp(8f) * 3) / 4f, dp(110f)); val tot = tw * 4 + dp(8f) * 3; val tx = (W + tot) / 2f
+        for (i in 0 until 4) { val x1 = tx - i * (tw + dp(8f)); thR.add(RectF(x1 - tw, y, x1, y + tw)) }
+        y += tw + dp(22f)
+        noteLines = notes(); noteLay = null; noteR.setEmpty()
+        if (noteLines.isNotEmpty()) {
+            noteP.textSize = dp(14f)
+            val txt = noteLines.joinToString("\n\n")
+            val lw = (W - m * 2 - dp(24f)).toInt().coerceAtLeast(10)
+            @Suppress("DEPRECATION") val l = StaticLayout(txt, noteP, lw, Layout.Alignment.ALIGN_NORMAL, 1.15f, 0f, false)
+            noteLay = l; noteR.set(m, y, W - m, y + l.height + dp(22f)); y = noteR.bottom + dp(16f)
+        }
         // v3: الصف اتقسم نصين: «امسح النجوم» يمين و«دوّر على تحديث» شمال (الاتنين بدوسة مطوّلة)
         val hw = (W - m * 3) / 2f
         clearR.set(W - m - hw, y, W - m, y + dp(76f)); updR.set(m, y, m + hw, y + dp(76f))
-        // v16: زرار سجل الأخطاء تحت صف النجوم/التحديث، زي مكانه في إعدادات A2R-Home
-        logR.set(m, y + dp(92f), W - m, y + dp(92f) + dp(58f))
-        goR.set(m, y + dp(162f), W - m, y + dp(162f) + dp(66f))
+        y += dp(76f) + dp(14f)
+        // v28: نسخة احتياطية (النجوم والمستويات و«جديد» والشكل وولد/بنت والسن)
+        bakR.set(W - m - hw, y, W - m, y + dp(64f)); resR.set(m, y, m + hw, y + dp(64f))
+        y += dp(64f) + dp(14f)
+        // v16: زرار سجل الأخطاء
+        logR.set(m, y, W - m, y + dp(58f))
+        y += dp(58f) + dp(20f)
+        contentH = y - topH
+        sy = sy.coerceIn(0f, maxSy())
     }
     fun isGirl() = a.prefs.getBoolean("girl", true)
     fun verName(): String = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
     // v3: التطبيق نفسه مالوش إنترنت — الزرار بيفتح صفحة آخر نسخة في المتصفح بس، والتحميل والتثبيت من هناك
     fun openUpdates() {
         try {
-            val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/mra2r/A2R-Kids/releases/latest"))
+            val i = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/a2ra2r/A2R-Kids/releases/latest"))
             i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
             a.startActivity(i); Snd.ding()
         } catch (_: Throwable) { Snd.boop(); a.fx.celebrate("مفيش متصفح على الموبايل", false, false) }
     }
+    var waitNotes = 0f
     override fun step(dt: Float): Boolean {
         if (hold >= 0f) { hold += dt; if (hold >= 2f) { hold = -1f; if (holdUpd) openUpdates() else { Stars.clear(); Snd.ding() } }; return true }
         return false
     }
+    init { postDelayed({ if (a.cur === this && notes().size != noteLines.size) { layout(); invalidate() } }, 1500) }
     override fun paint(c: Canvas) {
-        drawBg(c, 0xFFFFE3F1.toInt(), 0xFFE9DDFF.toInt()); sparkleBg(c, 5, 16)
-        label(c, "اللعبة لمين؟", W / 2f, girlR.top - dp(16f), dp(19f), K.onBg())
+        val bgc = K.homeBg(); drawBg(c, bgc[0], bgc[1]); sparkleBg(c, 5, 16)
+        c.save(); c.clipRect(0f, viewTop(), W.toFloat(), viewBot()); c.translate(0f, -sy)
+        val onb = if (darkNow) 0xFFE9E1FF.toInt() else K.PURPLE_D
+        label(c, "اللعبة لمين؟", W / 2f, girlR.top - dp(16f) + dp(4f), dp(19f), onb)
         box(c, girlR, K.PINK, isGirl()); label(c, "بنت", girlR.centerX(), girlR.centerY(), dp(28f), K.WHITE)
         box(c, boyR, 0xFF6EC6FF.toInt(), !isGirl()); label(c, "ولد", boyR.centerX(), boyR.centerY(), dp(28f), K.WHITE)
-        label(c, "السن", W / 2f, ageR[0].top - dp(16f), dp(19f), K.onBg())
+        label(c, "السن", W / 2f, ageR[0].top - dp(16f), dp(19f), onb)
         val age = G.age
         for (i in 0 until 4) {
             val r = ageR[i]; val on = i == age
             box(c, r, if (on) K.TEAL else K.WHITE, on)
             label(c, AGE[i], r.centerX(), r.centerY(), min(dp(19f), r.width() / 3.4f), if (on) K.WHITE else K.PURPLE_D)
         }
-        label(c, "الشكل", W / 2f, thR[0].top - dp(16f), dp(19f), K.onBg())
+        label(c, "الشكل", W / 2f, thR[0].top - dp(16f), dp(19f), onb)
+        val curTh = if (K.manual || K.theme != 0) K.theme else -1
         for (i in 0 until 4) {
-            val r = thR[i]; box(c, r, K.WHITE, K.theme == i)
+            val r = thR[i]; box(c, r, K.WHITE, curTh == i)
             val t = K.THEMES[i]; val m = dp(6f)
             p.shader = LinearGradient(0f, r.top + m, 0f, r.bottom - m, t[0], t[1], Shader.TileMode.CLAMP)
             c.drawRoundRect(RectF(r.left + m, r.top + m, r.right - m, r.bottom - m), dp(10f), dp(10f), p); p.shader = null
+        }
+        val nl = noteLay
+        if (nl != null) {
+            p.style = Paint.Style.FILL; p.color = 0xFFFFF4D6.toInt(); c.drawRoundRect(noteR, dp(14f), dp(14f), p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = dp(2f); p.color = 0xFFC48410.toInt(); c.drawRoundRect(noteR, dp(14f), dp(14f), p); p.style = Paint.Style.FILL
+            c.save(); c.translate(noteR.left + dp(12f), noteR.top + dp(11f)); nl.draw(c); c.restore()
         }
         box(c, clearR, K.WHITE)
         label(c, "امسح النجوم", clearR.centerX(), clearR.centerY() - dp(12f), min(dp(21f), clearR.width() / 6.5f), K.PURPLE_D)
@@ -7162,6 +7391,10 @@ class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a)
         label(c, "دوّر على تحديث", updR.centerX(), updR.centerY() - dp(14f), min(dp(19f), updR.width() / 7.5f), K.PURPLE_D)
         label(c, "النسخة " + verName(), updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), K.TEAL)
         label(c, "اضغط مطوّل ٢ ثانية", updR.centerX(), updR.centerY() + dp(25f), min(dp(12f), updR.width() / 11f), 0xFFC48410.toInt())
+        box(c, bakR, K.WHITE)
+        label(c, "احفظ نسخة احتياطية", bakR.centerX(), bakR.centerY(), min(dp(17f), bakR.width() / 9.5f), K.PURPLE_D)
+        box(c, resR, K.WHITE)
+        label(c, "رجّع نسخة احتياطية", resR.centerX(), resR.centerY(), min(dp(17f), resR.width() / 9.5f), K.PURPLE_D)
         box(c, logR, K.WHITE)
         label(c, "إرسال سجل الأخطاء", logR.centerX(), logR.centerY(), min(dp(20f), logR.width() / 7f), K.PURPLE_D)
         if (hold >= 0f) {
@@ -7169,18 +7402,156 @@ class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a)
             p.color = 0xFFEDE7F6.toInt(); c.drawRoundRect(RectF(hr.left + dp(12f), hr.bottom - dp(9f), hr.right - dp(12f), hr.bottom - dp(3f)), dp(3f), dp(3f), p)
             p.color = K.GOLD; c.drawRoundRect(RectF(hr.left + dp(12f), hr.bottom - dp(9f), hr.left + dp(12f) + (hr.width() - dp(24f)) * min(1f, hold / 2f), hr.bottom - dp(3f)), dp(3f), dp(3f), p)
         }
+        c.restore()
+        // علامة إن فيه حاجات تحت (اسحب لتحت)
+        if (sy < maxSy() - dp(4f)) { p.color = 0x88FFFFFF.toInt(); c.drawRoundRect(RectF(W / 2f - dp(26f), viewBot() - dp(10f), W / 2f + dp(26f), viewBot() - dp(4f)), dp(3f), dp(3f), p) }
         if (firstRun) { box(c, goR, K.GOLD); label(c, "يلا نبدأ", goR.centerX(), goR.centerY(), dp(26f), K.WHITE) }
     }
+    fun start() { a.prefs.edit().putBoolean("started", true).apply() }
+    override fun onBack(): Boolean { if (firstRun) start(); return false }
     override fun touch(e: MotionEvent) {
-        if (e.actionMasked == MotionEvent.ACTION_UP && hold >= 0f) { hold = -1f; invalidate(); return }
-        if (e.actionMasked != MotionEvent.ACTION_DOWN) return
-        if (girlR.contains(e.x, e.y) || boyR.contains(e.x, e.y)) { a.prefs.edit().putBoolean("girl", girlR.contains(e.x, e.y)).apply(); Snd.girl = isGirl(); G.girl = Snd.girl; Snd.pop(); invalidate(); return }
-        for (i in 0 until 4) if (ageR[i].contains(e.x, e.y)) { a.prefs.edit().putInt("age", i).apply(); G.age = i; Snd.pop(); invalidate(); return }
-        for (i in 0 until 4) if (thR[i].contains(e.x, e.y)) { K.theme = i; a.prefs.edit().putInt("theme", i).apply(); Snd.click(); invalidate(); return }
-        if (clearR.contains(e.x, e.y)) { holdUpd = false; hold = 0f; startAnim(); return }
-        if (updR.contains(e.x, e.y)) { holdUpd = true; hold = 0f; startAnim(); return }
-        if (logR.contains(e.x, e.y)) { Diag.shareLog(a); return }
-        if (firstRun && goR.contains(e.x, e.y)) { a.prefs.edit().putBoolean("started", true).apply(); Snd.ding(); a.goHome(); return }
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downX = e.x; downY = e.y; downSy = sy; dragging = false
+                if (firstRun && goR.contains(e.x, e.y)) return
+                val y = e.y + sy
+                if (e.y >= viewTop() && e.y <= viewBot()) {
+                    if (clearR.contains(e.x, y)) { holdUpd = false; hold = 0f; startAnim(); invalidate() }
+                    else if (updR.contains(e.x, y)) { holdUpd = true; hold = 0f; startAnim(); invalidate() }
+                }
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!dragging && abs(e.y - downY) > dp(12f)) { dragging = true; if (hold >= 0f) hold = -1f }
+                if (dragging) { sy = (downSy - (e.y - downY)).coerceIn(0f, maxSy()); invalidate() }
+            }
+            MotionEvent.ACTION_CANCEL -> { dragging = false; if (hold >= 0f) { hold = -1f; invalidate() } }
+            MotionEvent.ACTION_UP -> {
+                if (hold >= 0f) { hold = -1f; invalidate(); return }
+                if (dragging) { dragging = false; return }
+                if (firstRun && goR.contains(e.x, e.y)) { start(); Snd.ding(); a.goHome(); return }
+                if (e.y < viewTop() || e.y > viewBot()) return
+                val x = e.x; val y = e.y + sy
+                if (girlR.contains(x, y) || boyR.contains(x, y)) { a.prefs.edit().putBoolean("girl", girlR.contains(x, y)).apply(); Snd.girl = isGirl(); G.girl = Snd.girl; Snd.pop(); invalidate(); return }
+                for (i in 0 until 4) if (ageR[i].contains(x, y)) { a.prefs.edit().putInt("age", i).apply(); G.age = i; Snd.pop(); invalidate(); return }
+                for (i in 0 until 4) if (thR[i].contains(x, y)) { K.theme = i; K.manual = true; a.prefs.edit().putInt("theme", i).apply(); Snd.click(); invalidate(); return }
+                if (bakR.contains(x, y)) { Snd.click(); Backup.save(a); return }
+                if (resR.contains(x, y)) { Snd.click(); Backup.open(a); return }
+                if (logR.contains(x, y)) { Diag.shareLog(a); return }
+            }
+        }
+    }
+}
+
+/** v28: نسخة احتياطية لتقدّم الطفل (ملف JSON صغير). مفيش أي صلاحية جديدة:
+ *  أندرويد ١٠+ بيتحفظ لوحده في Download/A2R Kids ، والأقدم بيختار المكان من شاشة الحفظ بتاعة الموبايل.
+ *  الاسترجاع بيعرض ملخص الأول، ولو الملف بايظ مفيش حاجة بتتغيّر. */
+object Backup {
+    const val RC_SAVE = 4101; const val RC_OPEN = 4102
+    val SKIP = setOf("locked", "started")
+    fun json(a: MainActivity): String {
+        val o = org.json.JSONObject(); o.put("app", "a2r_kids"); o.put("v", 1)
+        o.put("date", SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).format(Date()))
+        val pr = org.json.JSONObject()
+        for ((k, v) in a.prefs.all) {
+            if (SKIP.contains(k) || v == null) continue
+            val t = when (v) { is Int -> "i"; is Boolean -> "b"; is Long -> "l"; is Float -> "f"; is String -> "s"; else -> null } ?: continue
+            pr.put(k, org.json.JSONArray().put(t).put(v.toString()))
+        }
+        o.put("prefs", pr); return o.toString(1)
+    }
+    fun fname() = "A2R-Kids-backup-" + SimpleDateFormat("yyyy-MM-dd_HHmm", Locale.US).format(Date()) + ".json"
+    fun save(a: MainActivity) {
+        val data = try { json(a) } catch (_: Throwable) { null }
+        if (data == null) { Snd.boop(); a.fx.celebrate("معرفناش نعمل النسخة", false, false); return }
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                val cv = ContentValues()
+                cv.put(MediaStore.MediaColumns.DISPLAY_NAME, fname())
+                cv.put(MediaStore.MediaColumns.MIME_TYPE, "application/json")
+                cv.put("relative_path", "Download/A2R Kids")
+                val col = MediaStore.Files.getContentUri("external")
+                val uri = a.contentResolver.insert(android.net.Uri.parse("content://media/external/downloads"), cv) ?: a.contentResolver.insert(col, cv)
+                val o = if (uri != null) a.contentResolver.openOutputStream(uri) else null
+                if (o != null) { o.use { it.write(data.toByteArray(Charsets.UTF_8)) }; Snd.ding(); a.fx.celebrate("النسخة اتحفظت في Download/A2R Kids 👍", false, false); return }
+            } catch (_: Throwable) { }
+        }
+        try {
+            val i = android.content.Intent("android.intent.action.CREATE_DOCUMENT")
+            i.addCategory(android.content.Intent.CATEGORY_OPENABLE); i.type = "application/json"
+            i.putExtra(android.content.Intent.EXTRA_TITLE, fname())
+            pendingData = data
+            @Suppress("DEPRECATION") a.startActivityForResult(i, RC_SAVE)
+        } catch (_: Throwable) { share(a, data) }
+    }
+    var pendingData: String? = null
+    fun share(a: MainActivity, data: String) {
+        try {
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND); i.type = "text/plain"
+            i.putExtra(android.content.Intent.EXTRA_SUBJECT, fname()); i.putExtra(android.content.Intent.EXTRA_TEXT, data)
+            a.startActivity(android.content.Intent.createChooser(i, "النسخة الاحتياطية"))
+        } catch (_: Throwable) { Snd.boop(); a.fx.celebrate("معرفناش نحفظ النسخة", false, false) }
+    }
+    fun write(a: MainActivity, u: android.net.Uri) {
+        val d = pendingData ?: try { json(a) } catch (_: Throwable) { null } ?: return
+        pendingData = null
+        try { a.contentResolver.openOutputStream(u)?.use { it.write(d.toByteArray(Charsets.UTF_8)) } ?: throw IllegalStateException(); Snd.ding(); a.fx.celebrate("النسخة اتحفظت 👍", false, false) }
+        catch (_: Throwable) { Snd.boop(); a.fx.celebrate("معرفناش نحفظ النسخة", false, false) }
+    }
+    fun open(a: MainActivity) {
+        try {
+            val i = android.content.Intent("android.intent.action.OPEN_DOCUMENT")
+            i.addCategory(android.content.Intent.CATEGORY_OPENABLE); i.type = "*/*"
+            @Suppress("DEPRECATION") a.startActivityForResult(i, RC_OPEN)
+        } catch (_: Throwable) {
+            try { val i = android.content.Intent(android.content.Intent.ACTION_GET_CONTENT); i.addCategory(android.content.Intent.CATEGORY_OPENABLE); i.type = "*/*"; @Suppress("DEPRECATION") a.startActivityForResult(i, RC_OPEN) }
+            catch (_: Throwable) { Snd.boop(); a.fx.celebrate("مفيش برنامج ملفات على الموبايل", false, false) }
+        }
+    }
+    /** بيقرا الملف ويتأكد منه كله قبل أي تغيير. بيرجّع null لو بايظ */
+    fun parse(txt: String): Map<String, Pair<String, String>>? = try {
+        val o = org.json.JSONObject(txt)
+        if (o.optString("app") != "a2r_kids") null else {
+            val pr = o.getJSONObject("prefs"); val m = LinkedHashMap<String, Pair<String, String>>()
+            val it = pr.keys()
+            while (it.hasNext()) {
+                val k = it.next(); if (SKIP.contains(k)) continue
+                val arr = pr.getJSONArray(k); val t = arr.getString(0); val v = arr.getString(1)
+                when (t) { "i" -> v.toInt(); "l" -> v.toLong(); "f" -> v.toFloat(); "b" -> if (v != "true" && v != "false") throw IllegalArgumentException(); "s" -> Unit; else -> throw IllegalArgumentException() }
+                m[k] = Pair(t, v)
+            }
+            if (m.isEmpty()) null else m
+        }
+    } catch (_: Throwable) { null }
+    fun read(a: MainActivity, u: android.net.Uri) {
+        val txt = try { a.contentResolver.openInputStream(u)?.use { s -> val b = s.readBytes(); if (b.size > 2_000_000) null else String(b, Charsets.UTF_8) } } catch (_: Throwable) { null }
+        val m = if (txt == null) null else parse(txt)
+        if (m == null) { Snd.boop(); a.fx.celebrate("الملف ده مش نسخة سليمة — مفيش حاجة اتغيّرت", false, false); return }
+        val date = try { org.json.JSONObject(txt!!).optString("date") } catch (_: Throwable) { "" }
+        val stars = m["stars"]?.second ?: "0"
+        val lv = m.keys.count { it.startsWith("lv_") }
+        val girl = m["girl"]?.second?.let { if (it == "true") "بنت" else "ولد" } ?: "-"
+        val ages = arrayOf("٣-٤", "٥ سنين", "٧-٨", "الكل")
+        val age = m["age"]?.second?.toIntOrNull()?.let { ages.getOrNull(it) } ?: "-"
+        val th = m["theme"]?.second?.toIntOrNull()?.let { "الشكل " + arNum(it + 1) } ?: "الشكل الافتراضي"
+        val msg = "النسخة دي من: " + date + "\nالنجوم: " + stars + "\nمستويات محفوظة: " + lv + "\n" + girl + " • " + age + " • " + th +
+            "\n\nلو رجّعتها، التقدّم اللي على الموبايل دلوقتي هيتبدّل باللي في النسخة."
+        try {
+            android.app.AlertDialog.Builder(a).setTitle("ترجيع النسخة الاحتياطية؟").setMessage(msg)
+                .setPositiveButton("رجّعها") { _, _ -> apply(a, m) }
+                .setNegativeButton("لأ", null).create().show()
+        } catch (_: Throwable) { }
+    }
+    fun apply(a: MainActivity, m: Map<String, Pair<String, String>>) {
+        try {
+            val keep = HashMap<String, Any?>(); for (k in SKIP) keep[k] = a.prefs.all[k]
+            val e = a.prefs.edit()
+            for (k in a.prefs.all.keys) if (!SKIP.contains(k)) e.remove(k)
+            for ((k, tv) in m) { val v = tv.second; when (tv.first) { "i" -> e.putInt(k, v.toInt()); "l" -> e.putLong(k, v.toLong()); "f" -> e.putFloat(k, v.toFloat()); "b" -> e.putBoolean(k, v == "true"); "s" -> e.putString(k, v) } }
+            e.commit()
+            Snd.girl = a.prefs.getBoolean("girl", true); G.girl = Snd.girl; G.age = a.prefs.getInt("age", 1)
+            K.theme = a.prefs.getInt("theme", 0); K.manual = a.prefs.contains("theme")
+            Snd.ding(); a.show(SettingsScreen(a)); a.fx.celebrate("النسخة رجعت 👍", false, false)
+        } catch (_: Throwable) { Snd.boop(); a.fx.celebrate("معرفناش نرجّع النسخة", false, false) }
     }
 }
 class StarsScreen(a: MainActivity) : Screen(a) {
@@ -7739,49 +8110,54 @@ class NumOrder(a: MainActivity) : Screen(a) {
 object Tts {
     private var tts: android.speech.tts.TextToSpeech? = null
     @Volatile private var ok = false
+    @Volatile var done = false
     private var pending: String? = null
+    fun ready() = ok
+    fun speaking(): Boolean = try { ok && tts?.isSpeaking == true } catch (_: Throwable) { false }
     /** نصوص المفاتيح الجديدة (لو مفيش تسجيل للمفتاح، Snd.say بيقولها بصوت الموبايل) */
     val KEYS = HashMap<String, () -> String>()
     init {
         KEYS["t_where"] = { "بيطير ولا بيعوم؟" }; KEYS["t_fruitcol"] = { "ألوان الفاكهة" }; KEYS["t_pos"] = { "فوق وتحت" }
         KEYS["t_dir"] = { "يمين وشمال" }; KEYS["t_nextnum"] = { "الرقم اللي بعده" }; KEYS["t_lorder"] = { "ترتيب الحروف" }
         KEYS["t_mult"] = { "جدول الضرب" }; KEYS["t_math20"] = { "حساب لحد عشرين" }; KEYS["t_spell"] = { "الكلمة الصح" }
-        KEYS["t_oddeven"] = { "فردي ولا زوجي" }; KEYS["t_creature"] = { "ركّب المخلوق" }; KEYS["t_dino"] = { "احفر الديناصور" }
+        KEYS["t_oddeven"] = { "فردي ولا زوجي" }; KEYS["t_creature"] = { G.t("ركّبي المخلوق", "ركّب المخلوق") }; KEYS["t_dino"] = { G.t("احفري الديناصور", "احفر الديناصور") }
         KEYS["t_fruitcatch"] = { "شجرة الفاكهة" }; KEYS["t_pipes"] = { "مواسير المية" }; KEYS["t_domino"] = { "الدومينو" }
         KEYS["t_fourrow"] = { "أربعة في صف" }; KEYS["t_bowl"] = { "البولينج" }; KEYS["t_golf"] = { "الجولف" }
         KEYS["oe_q"] = { "فردي ولا زوجي؟" }
-        KEYS["t_mixlab"] = { "اخلط الألوان" }; KEYS["mx_q"] = { "خلّي اللونين يدوبوا في بعض" }
-        KEYS["t_abcpop"] = { "فرقع الحروف" }; KEYS["ab_q"] = { "دوس على الحروف بالترتيب من الأول" }
+        KEYS["h_art"] = { "رسم وتلوين" }; KEYS["h_games"] = { "ألعاب" }; KEYS["h_edu"] = { "حروف وأرقام" }; KEYS["h_stories"] = { "حكايات" }; KEYS["h_new"] = { "الألعاب الجديدة" }
+        KEYS["t_mixlab"] = { G.t("اخلطي الألوان", "اخلط الألوان") }; KEYS["mx_q"] = { "خلّي اللونين يدوبوا في بعض" }
+        KEYS["t_abcpop"] = { G.t("فرقعي الحروف", "فرقع الحروف") }; KEYS["ab_q"] = { G.t("دوسي على الحروف بالترتيب من الأول", "دوس على الحروف بالترتيب من الأول") }
         KEYS["t_numgap"] = { "الرقم الناقص" }; KEYS["ng_q"] = { "إيه الرقم الناقص؟" }
         KEYS["t_daynight"] = { "نهار ولا ليل" }; KEYS["dn_q"] = { "الصورة دي في النهار ولا في الليل؟" }
         KEYS["t_float"] = { "يطفو ولا يغرق؟" }; KEYS["fl_q"] = { "إيه رأيك، هيطفو ولا هيغرق؟" }
-        KEYS["t_moms"] = { "الحيوان وصغيره" }; KEYS["mm_q"] = { "وصّل كل صغير بأمه" }
-        KEYS["t_feed"] = { "أكّل الحيوان" }; KEYS["fd_q"] = { "إدي كل حيوان الأكل بتاعه" }
-        KEYS["t_shop"] = { "اشتري بالفلوس" }; KEYS["sh_q"] = { "ادفع تمن اللعبة بالقروش" }
-        KEYS["t_seesaw"] = { "الميزان" }; KEYS["sw_q"] = { "حط ضفادع لحد ما الميزان يتعدّل" }
-        KEYS["t_blocks"] = { "قلّد بالمكعبات" }; KEYS["bl_q"] = { "ابني زي الصورة" }
-        KEYS["t_cups"] = { "فين النجمة" }; KEYS["cp_q"] = { "خد بالك، النجمة تحت أنهي كوباية؟" }
-        KEYS["t_traceen"] = { "اكتب الحروف الإنجليزية" }; KEYS["te_q"] = { "امشي بصباعك على النقط من الأول" }
-        KEYS["t_tracenum"] = { "اكتب الأرقام الإنجليزية" }; KEYS["tn_q"] = { "امشي بصباعك على النقط من الأول" }
-        KEYS["t_letters_twin"] = { "توأم الحرف" }; KEYS["lt_q"] = { "دوس على الحرف اللي زي الكبير" }
-        KEYS["t_dots"] = { "وصّل النقاط" }; KEYS["dt_q"] = { "وصّل الأرقام بالترتيب" }
-        KEYS["t_rhythm"] = { "إيقاع الطبلة" }; KEYS["rh_q"] = { "دوس لما النغمة توصل للخط" }
-        KEYS["t_wash"] = { "وقت الحمام" }; KEYS["ws_q"] = { "افرك الحيوان لحد ما يبقى نضيف" }
-        KEYS["t_grow"] = { "ازرع حديقتك" }; KEYS["gw_q"] = { "ازرع بذرة واسقيها لحد ما تطلع وردة" }
-        KEYS["t_snowman"] = { "رجل التلج" }; KEYS["sn_q"] = { "اسحب القطع وركّب رجل التلج" }
-        KEYS["t_parking"] = { "وصّل العربية" }; KEYS["pk_q"] = { "وصّل العربية للمكان الفاضي" }
-        KEYS["t_copy"] = { "قلّد الشكل" }; KEYS["cy_q"] = { "خلّي المربعات زي الصورة" }
-        KEYS["t_homes"] = { "بيوت الحيوانات" }; KEYS["hm_q"] = { "خد كل حيوان لبيته" }
-        KEYS["t_seek"] = { "ابحث عنها" }; KEYS["sk_q"] = { "دوّر على الصورة اللي فوق" }
-        KEYS["t_hiding"] = { "من المختبئ؟" }; KEYS["hd_q"] = { "بص كويس ودوس على اللي مستخبي" }
-        KEYS["t_lights"] = { "تذكّر الأضواء" }; KEYS["li_q"] = { "بص على الأضواء وكرّرها بنفس الترتيب" }
-        KEYS["t_weather"] = { "ملابس الطقس" }; KEYS["wc_q"] = { "الجو عامل إيه النهاردة؟ البس الولد اللي يناسبه" }
+        KEYS["t_moms"] = { "الحيوان وصغيره" }; KEYS["mm_q"] = { G.t("وصّلي كل صغير بأمه", "وصّل كل صغير بأمه") }
+        KEYS["t_feed"] = { G.t("أكّلي الحيوان", "أكّل الحيوان") }; KEYS["fd_q"] = { G.t("إدّي كل حيوان الأكل بتاعه", "إدي كل حيوان الأكل بتاعه") }
+        KEYS["t_shop"] = { "اشتري بالفلوس" }; KEYS["sh_q"] = { G.t("ادفعي تمن اللعبة بالقروش", "ادفع تمن اللعبة بالقروش") }
+        KEYS["t_seesaw"] = { "الميزان" }; KEYS["sw_q"] = { G.t("حطّي ضفادع لحد ما الميزان يتعدّل", "حط ضفادع لحد ما الميزان يتعدّل") }
+        KEYS["t_blocks"] = { G.t("قلّدي بالمكعبات", "قلّد بالمكعبات") }; KEYS["bl_q"] = { "ابني زي الصورة" }
+        KEYS["t_cups"] = { "فين النجمة" }; KEYS["cp_q"] = { G.t("خدي بالك، النجمة تحت أنهي كوباية؟", "خد بالك، النجمة تحت أنهي كوباية؟") }
+        KEYS["t_traceen"] = { G.t("اكتبي الحروف الإنجليزية", "اكتب الحروف الإنجليزية") }; KEYS["te_q"] = { "امشي بصباعك على النقط من الأول" }
+        KEYS["t_tracenum"] = { G.t("اكتبي الأرقام الإنجليزية", "اكتب الأرقام الإنجليزية") }; KEYS["tn_q"] = { "امشي بصباعك على النقط من الأول" }
+        KEYS["t_letters_twin"] = { "توأم الحرف" }; KEYS["lt_q"] = { G.t("دوسي على الحرف اللي زي الكبير", "دوس على الحرف اللي زي الكبير") }
+        KEYS["t_dots"] = { G.t("وصّلي النقاط", "وصّل النقاط") }; KEYS["dt_q"] = { G.t("وصّلي الأرقام بالترتيب", "وصّل الأرقام بالترتيب") }
+        KEYS["t_rhythm"] = { "إيقاع الطبلة" }; KEYS["rh_q"] = { G.t("دوسي لما النغمة توصل للخط", "دوس لما النغمة توصل للخط") }
+        KEYS["t_wash"] = { "وقت الحمام" }; KEYS["ws_q"] = { G.t("افركي الحيوان لحد ما يبقى نضيف", "افرك الحيوان لحد ما يبقى نضيف") }
+        KEYS["t_grow"] = { G.t("ازرعي حديقتك", "ازرع حديقتك") }; KEYS["gw_q"] = { G.t("ازرعي بذرة واسقيها لحد ما تطلع وردة", "ازرع بذرة واسقيها لحد ما تطلع وردة") }
+        KEYS["t_snowman"] = { "رجل التلج" }; KEYS["sn_q"] = { G.t("اسحبي القطع وركّبي رجل التلج", "اسحب القطع وركّب رجل التلج") }
+        KEYS["t_parking"] = { G.t("وصّلي العربية", "وصّل العربية") }; KEYS["pk_q"] = { G.t("وصّلي العربية للمكان الفاضي", "وصّل العربية للمكان الفاضي") }
+        KEYS["t_copy"] = { G.t("قلّدي الشكل", "قلّد الشكل") }; KEYS["cy_q"] = { "خلّي المربعات زي الصورة" }
+        KEYS["t_homes"] = { "بيوت الحيوانات" }; KEYS["hm_q"] = { G.t("خدي كل حيوان لبيته", "خد كل حيوان لبيته") }
+        KEYS["t_seek"] = { G.t("ابحثي عنها", "ابحث عنها") }; KEYS["sk_q"] = { G.t("دوّري على الصورة اللي فوق", "دوّر على الصورة اللي فوق") }
+        KEYS["t_hiding"] = { "من المختبئ؟" }; KEYS["hd_q"] = { G.t("بصّي كويس ودوسي على اللي مستخبي", "بص كويس ودوس على اللي مستخبي") }
+        KEYS["t_lights"] = { "تذكّر الأضواء" }; KEYS["li_q"] = { G.t("بصّي على الأضواء وكرّريها بنفس الترتيب", "بص على الأضواء وكرّرها بنفس الترتيب") }
+        KEYS["t_weather"] = { "ملابس الطقس" }; KEYS["wc_q"] = { G.t("الجو عامل إيه النهاردة؟ لبّسي البنت اللي يناسبها", "الجو عامل إيه النهاردة؟ البس الولد اللي يناسبه") }
 
     }
     fun init(ctx: Context) {
         if (tts != null) return
         try {
             tts = android.speech.tts.TextToSpeech(ctx.applicationContext) { st ->
+                done = true
                 if (st == android.speech.tts.TextToSpeech.SUCCESS) {
                     val t = tts ?: return@TextToSpeech
                     var r = try { t.setLanguage(Locale("ar", "EG")) } catch (_: Throwable) { -2 }
@@ -7790,7 +8166,7 @@ object Tts {
                     if (ok) { try { t.setSpeechRate(0.9f) } catch (_: Throwable) { }; pending?.let { pending = null; say(it) } }
                 }
             }
-        } catch (_: Throwable) { tts = null }
+        } catch (_: Throwable) { tts = null; done = true }
     }
     fun say(text: String) {
         val t = tts ?: return
@@ -8061,7 +8437,7 @@ class SpellQ(a: MainActivity) : Quiz(a) {
 // ====================== v21: ألعاب تعليمية جديدة (فعل مختلف عن اللي موجود) ======================
 // ---------- اخلط الألوان: سكب حقيقي، مش سؤال بثلاث إجابات ----------
 class MixLab(a: MainActivity) : Screen(a) {
-    override val title = "اخلط الألوان"
+    override val title = G.t("اخلطي الألوان", "اخلط الألوان")
     override val titleKey = "t_mixlab"
     val RED = 0xFFFF3B5C.toInt(); val YEL = 0xFFFFD43B.toInt(); val BLU = 0xFF3D8BFF.toInt(); val WHT = 0xFFFFFFFF.toInt()
     val PAIRS = listOf(
@@ -8156,7 +8532,8 @@ class MixLab(a: MainActivity) : Screen(a) {
 
 // ---------- فرقع الحروف: كل الأبجدية بالترتيب، مش خانة ناقصة ----------
 class AbcPop(a: MainActivity) : Screen(a) {
-    override val title = "فرقع الحروف"
+    override val holdHome = true   // v28: دوسة مطوّلة نص ثانية على البيت
+    override val title = G.t("فرقعي الحروف", "فرقع الحروف")
     override val titleKey = "t_abcpop"
     var n = 8; var nextI = 0; var done = false
     val rects = ArrayList<RectF>(); val shake = FloatArray(28)
@@ -8711,7 +9088,7 @@ class CupsG(a: MainActivity) : Screen(a) {
 
 // ---------- أكّل الحيوان ----------
 class FeedG(a: MainActivity) : Screen(a) {
-    override val title = "أكّل الحيوان"
+    override val title = G.t("أكّلي الحيوان", "أكّل الحيوان")
     override val titleKey = "t_feed"
     // 0 تفاحة، 1 جزرة، 2 سمكة، 3 عظمة، 4 برسيم
     val FOODS = intArrayOf(0xFFFF5C5C.toInt(), 0xFFFF9E3D.toInt(), 0xFF6ED3FF.toInt(), 0xFFD9C4A0.toInt(), 0xFF7BD148.toInt(), 0xFFF5C542.toInt())
