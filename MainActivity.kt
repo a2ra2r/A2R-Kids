@@ -230,18 +230,25 @@ object Snd {
             if (names.any { it == null }) { Tts.say(fallback); return }
             mp?.let { try { it.stop() } catch (_: Throwable) {}; it.release() }
             mp = null; Tts.stop()
-            fun go(i: Int) {
-                if (i >= names.size || g != vgen) return
-                val fd = am.openFd(names[i]!!)
-                val p = MediaPlayer()
-                p.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
-                fd.close()
-                p.setOnCompletionListener { if (mp === it) mp = null; it.release(); try { go(i + 1) } catch (_: Throwable) { } }
-                p.prepare(); p.start(); mp = p
+            // v32: كل التسجيلات بتتجهّز قبل ما نبدأ وبتتوصل ببعض (setNextMediaPlayer) → الاسم ييجي على طول بعد المدح من غير سكتة
+            val ps = names.map { n -> val fd = am.openFd(n!!); val p = MediaPlayer(); p.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length); fd.close(); p.prepare(); p }
+            for (i in ps.indices) {
+                val p = ps[i]
+                if (i + 1 < ps.size) try { p.setNextMediaPlayer(ps[i + 1]) } catch (_: Throwable) { }
+                p.setOnCompletionListener {
+                    if (g != vgen) { it.release(); return@setOnCompletionListener }
+                    if (i + 1 < ps.size) mp = ps[i + 1] else { if (mp === it) mp = null; chainDone(g) }
+                    it.release()
+                }
             }
-            go(0)
+            chainGen = g; mp = ps[0]; ps[0].start()
         } catch (_: Throwable) { }
     }
+    /** v32: لو فيه جملة متسلسلة (مدح + اسم) لسه شغالة، الصوت ده يستنى لحد ما تخلص بدل ما يقطعها */
+    @Volatile private var chainGen = -1
+    private val afterChain = ArrayList<String>()
+    private fun chainDone(g: Int) { if (chainGen != g) return; chainGen = -1; val q = synchronized(afterChain) { val c = ArrayList(afterChain); afterChain.clear(); c }; if (q.isNotEmpty() && g == vgen) Handler(Looper.getMainLooper()).postDelayed({ if (g == vgen) for (k in q) say(k) }, 120) }
+    fun sayAfter(key: String) { if (chainGen == vgen && mp != null) synchronized(afterChain) { afterChain.add(key) } else say(key) }
     /** v30: أرقام المدح المسموحة — p3 اتسجّل من جديد «هايل» (أحمد 2026-12-09) */
     val PRAISE_OK = intArrayOf(0, 1, 2, 3, 4, 5)
     fun praise() = praiseN(PRAISE_OK.pick())
@@ -2076,7 +2083,7 @@ class Fx(ctx: Context) : View(ctx) {
         // v30: نفس رقم المدح للكلام والكتابة. لو فيه اسم متسجّل: مش بنختار «شاطرة يا حبيبتي» (تسجيلها فيه «يا حبيبتي» فهيبقى «يا» مرتين)
         val idx = if (Kid.clip() != null) Snd.PRAISE_OK.filter { it != 1 }.pick() else Snd.PRAISE_OK.pick()
         msg = text ?: Kid.praise(pr[idx]); msgT = 0f
-        if (big && text == null) { val un = Stars.add(); msg += " ⭐"; if (un) postDelayed({ Snd.say("v_unlock"); celebrate("ستيكر جديد! 🎁", false, false) }, 2300) }
+        if (big && text == null) { val un = Stars.add(); msg += " ⭐"; if (un) postDelayed({ Snd.sayAfter("v_unlock"); celebrate("ستيكر جديد! 🎁", false, false) }, 2300) }
         for (i in 0 until n) {
             val a = rnd(0f, 6.283f); val v = rnd(250f, 750f) * d / 2.2f
             pts.add(Pt(width / 2f, height * 0.45f, cos(a) * v, sin(a) * v - 300f * d / 2.2f, rnd(0f, 360f), rnd(-200f, 200f), listOf(Sh.HEART, Sh.STAR, Sh.CIRCLE, Sh.FLOWER).pick(), K.bc(K.PALETTE[listOf(0, 2, 4, 6, 7, 8).pick()]), rnd(14f, 30f) * d, rnd(1.6f, 2.4f)))
