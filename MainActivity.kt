@@ -2181,7 +2181,7 @@ class Home(a: MainActivity) : Screen(a) {
     )
     fun shownList(): List<Tile> = if (G.age >= 3) tiles else tiles.filter { !(it.girlOnly && !G.girl) && G.age >= it.minAge }
     var shown: List<Tile> = tiles
-    var eduN = 0; var hdrH = 0f; val hdrs = ArrayList<Pair<String, RectF>>()
+    var eduN = 0; val hdrs = ArrayList<Pair<String, RectF>>()
     val lockR = RectF(); val starR = RectF(); var holdT = -1f; var lockHint = 0f
     val rects = ArrayList<RectF>()
     var headH = 0f
@@ -2191,11 +2191,9 @@ class Home(a: MainActivity) : Screen(a) {
         val cols = if (w > sh) 4 else 2
         val tw = w / cols.toFloat(); val th = tw * 0.92f
         headH = min(sh * 0.2f, tw * 0.75f)
-        hdrH = min(th * 0.30f, dp(44f)).coerceAtLeast(dp(30f))
         order()
         val rows = (shown.size + cols - 1) / cols
-        val extra = if (eduN < shown.size) hdrH + dp(8f) else 0f
-        setMeasuredDimension(w, max(sh, (headH + dp(2f) + hdrH + dp(8f) + rows * th + extra + dp(24f)).toInt()))
+        setMeasuredDimension(w, max(sh, (headH + dp(2f) + rows * th + dp(24f)).toInt()))
     }
     override fun layout() {
         btns.remove(home)
@@ -2203,22 +2201,44 @@ class Home(a: MainActivity) : Screen(a) {
         val cols = if (W > sh) 4 else 2
         val tw = W / cols.toFloat(); val th = tw * 0.92f; val g = dp(8f)
         rects.clear(); hdrs.clear()
-        hdrs.add(Pair("الألعاب التعليمية", RectF(g, headH + dp(2f), W - g, headH + dp(2f) + hdrH)))
-        if (eduN < shown.size) {
-            val y2 = headH + dp(2f) + hdrH + dp(8f) + ((eduN + cols - 1) / cols) * th
-            hdrs.add(Pair("ألعاب ومرح", RectF(g, y2, W - g, y2 + hdrH)))
-        }
         for (i in shown.indices) {
             val col = i % cols; val rowI = i / cols; val x1 = W - col * tw
-            val yo = headH + dp(2f) + hdrH + dp(8f) + rowI * th + (if (i >= eduN) hdrH + dp(8f) else 0f)
+            val yo = headH + dp(2f) + rowI * th
             rects.add(RectF(x1 - tw + g, yo + g, x1 - g, yo + th - g))
         }
     }
+    val EDU_ORDER = arrayOf(
+        "t_color", "t_colshapes", "t_shapes", "t_fruitcol", "t_mix", "t_mixlab",
+        "t_sort", "t_cbn", "t_letters", "t_traceen", "t_tracenum", "t_letters_twin",
+        "t_lp", "t_first", "t_forms", "t_sound", "t_lettergap", "t_lorder",
+        "t_enabc", "t_ennum", "t_english", "t_abcpop", "t_count", "t_numorder",
+        "t_more", "t_bigsmall", "t_bigger", "t_oddeven", "t_nextnum", "t_numgap",
+        "t_countdown", "t_sum", "t_sub", "t_wordpic", "t_mech", "t_spell",
+        "t_math20", "t_mult",
+    )
+    val FUN_ORDER = arrayOf(
+        "t_bubbles", "t_balloons", "t_piano", "t_gallery", "t_board", "t_animals",
+        "t_moms", "t_homes", "t_feed", "t_wash", "t_grow", "t_garden",
+        "t_snowman", "t_cake", "t_doll", "t_nails", "t_house", "t_juice",
+        "t_rest", "t_cafe", "t_match", "t_memory", "t_shadow", "t_missing",
+        "t_puzzle", "t_blocks", "t_copy", "t_tower", "t_dots", "t_hiding",
+        "t_seek", "t_cups", "t_diff", "t_parking", "t_rhythm", "t_lights",
+        "t_odd", "t_sort2", "t_dir", "t_where", "t_float", "t_daynight",
+        "t_weather", "t_days", "t_sizes", "t_pattern", "t_body", "t_jobs",
+        "t_pos", "t_seesaw", "t_shop", "t_dino", "t_creature", "t_fish",
+        "t_fruitcatch", "t_maze", "t_slide", "t_ludo", "t_domino", "t_fourrow",
+        "t_football", "t_bowl", "t_golf", "t_race", "t_pipes", "t_clinic",
+        "t_brain", "t_clock",
+    )
+    val STORY_KEYS = setOf("t_stories", "t_qstories", "t_pstories", "t_mstories")
+    val ORD: Map<String, Int> by lazy { (EDU_ORDER.asList() + FUN_ORDER.asList()).withIndex().associate { it.value to it.index } }
+    // v26: مفيش عناوين أقسام، والشبكة كلها ترتيب واحد: تعليمي الأول (الأسهل قبل الأصعب، و٥ سنين قبل الأكبر)،
+    // بعده اللعب بنفس القاعدة، وبعدهم نجومي، وآخر حاجة الحكايات.
+    fun grpOf(k: String) = if (STORY_KEYS.contains(k)) 3 else if (k == "t_stars") 2 else if (isEdu(k)) 0 else 1
     fun order() {
         val all = shownList()
-        val ed = all.filter { isEdu(it.key) }
-        val pl = all.filter { !isEdu(it.key) }
-        shown = ed + pl; eduN = ed.size
+        shown = all.sortedWith(compareBy({ grpOf(it.key) }, { it.minAge }, { ORD[it.key] ?: 5000 }))
+        eduN = shown.count { isEdu(it.key) }
     }
     override fun paint(c: Canvas) {
         drawBg(c, 0xFFFFE3F1.toInt(), 0xFFE9DDFF.toInt()); sparkleBg(c, 3, 30)
@@ -2237,16 +2257,6 @@ class Home(a: MainActivity) : Screen(a) {
             sp.color = K.PURPLE_D; sp.strokeWidth = max(dp(2f), pill * 0.075f)
             c.drawCircle(gx, gy, gr, sp)
             for (k in 0 until 8) { c.save(); c.rotate(k * 45f, gx, gy); c.drawLine(gx, gy - gr, gx, gy - gr * 1.5f, sp); c.restore() }
-        }
-        for (h in hdrs) {
-            val hr = h.second
-            p.style = Paint.Style.FILL; p.color = 0x66FFFFFF.toInt()
-            c.drawRoundRect(hr, hr.height() * 0.5f, hr.height() * 0.5f, p)
-            sp.color = 0xFFB08CFF.toInt(); sp.strokeWidth = dp(2f)
-            c.drawRoundRect(hr, hr.height() * 0.5f, hr.height() * 0.5f, sp)
-            tp.color = K.PURPLE_D; tp.textSize = hr.height() * 0.46f; tp.textAlign = Paint.Align.RIGHT
-            c.drawText(h.first, hr.right - dp(16f), hr.centerY() - (tp.fontMetrics.ascent + tp.fontMetrics.descent) / 2f, tp)
-            tp.textAlign = Paint.Align.CENTER
         }
         for (i in shown.indices) {
             val t = shown[i]; val r = rects[i]
