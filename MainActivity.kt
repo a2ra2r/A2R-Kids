@@ -2034,19 +2034,27 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("كتاب الألوان", "t_color", "🎨", 0xFFA66CFF.toInt()) { PagePicker(it, false) },
         Tile("لوّني بالأرقام", "t_cbn", "🔢", 0xFF2EC4B6.toInt(), bname = "لوّن بالأرقام", minAge = 1) { PagePicker(it, true) },
         Tile("معرض رسوماتي", "t_gallery", "📷", 0xFFFFA94D.toInt()) { Gallery(it) },
+        Tile("ركّب المخلوق", "t_creature", "", 0xFFFF8AD8.toInt()) { Creature(it) },
+        Tile("احفر الديناصور", "t_dino", "", 0xFFE0702E.toInt()) { DinoDig(it) },
         Tile("لبّسي العروسة", "t_doll", "👗", 0xFFFF6FB5.toInt(), girlOnly = true) { Doll(it) },
         Tile("زيّني الكيكة", "t_cake", "🎂", 0xFFFF9EC7.toInt(), girlOnly = true) { Cake(it) },
         Tile("صالون الضوافر", "t_nails", "💅", 0xFFD16BFF.toInt(), girlOnly = true, minAge = 1) { Nails(it) },
         Tile("بيت العروسة", "t_house", "🏠", 0xFF7AC7FF.toInt(), girlOnly = true) { DollHouse(it) },
         Tile("حديقة الورد", "t_garden", "🌷", 0xFF7BD148.toInt(), girlOnly = true) { Garden(it) },
         Tile("البازل", "t_puzzle", "#puzzle", 0xFFFFC83D.toInt()) { PuzzlePick(it) },
+        Tile("مواسير المية", "t_pipes", "", 0xFF3D8BFF.toInt(), minAge = 1) { Pipes(it) },
         Tile("لعبة الذاكرة", "t_memory", "🃏", 0xFF8E7CFF.toInt()) { Memory(it) },
         Tile("ألعاب الذكاء", "t_brain", "🧠", 0xFF5C6BC0.toInt(), minAge = 1) { GamesHub(it) },
         Tile("كورة القدم", "t_football", "", 0xFF7BD148.toInt(), minAge = 1) { FootGame(it) },
+        Tile("البولينج", "t_bowl", "", 0xFFFF9E3D.toInt(), minAge = 1) { Bowling(it) },
+        Tile("الجولف", "t_golf", "", 0xFF4DD6B0.toInt(), minAge = 2) { Golf(it) },
         Tile("سباق العربيات", "t_race", "", 0xFFFF7A7A.toInt(), minAge = 1) { RaceGame(it) },
         Tile("صياد السمك", "t_fish", "", 0xFF6ED3FF.toInt()) { FishGame(it) },
+        Tile("شجرة الفاكهة", "t_fruitcatch", "", 0xFF7BD148.toInt()) { FruitCatch(it) },
         Tile("برج المكعبات", "t_tower", "", 0xFFFF9E3D.toInt()) { TowerGame(it) },
         Tile("لعبة لايدو", "t_ludo", "", 0xFFE86ABE.toInt(), minAge = 1) { LudoGame(it) },
+        Tile("الدومينو", "t_domino", "", 0xFF8E7CFF.toInt()) { DominoRun(it) },
+        Tile("أربعة في صف", "t_fourrow", "", 0xFFFF6FB5.toInt(), minAge = 1) { FourRow(it) },
         Tile("فرقعي البلالين", "t_balloons", "🎈", 0xFFFF5C8A.toInt(), bname = "فرقع البلالين") { Balloons(it) },
         Tile("صندوق الفقاقيع", "t_bubbles", "#bubbles", 0xFF5CD6FF.toInt()) { PopIt(it) },
         Tile("أصوات الحيوانات", "t_animals", "🐮", 0xFFFFB067.toInt()) { Animals(it) },
@@ -2054,6 +2062,7 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("وصّلي وطابقي", "t_match", "#match", 0xFF4DD6B0.toInt(), bname = "وصّل وطابق") { Match(it) },
         Tile("الحروف والأرقام", "t_letters", "#abc", 0xFFFF8AD8.toInt()) { Trace(it) },
         Tile("عدّي معايا", "t_count", "🍎", 0xFFFF7A7A.toInt(), bname = "عدّ معايا") { Count(it) },
+        Tile("فردي ولا زوجي", "t_oddeven", "", 0xFF2EC4B6.toInt(), minAge = 1) { OddEvenQ(it) },
         Tile("عدّ تنازلي", "t_countdown", "", 0xFFFF9E3D.toInt(), minAge = 1) { DownGame(it) },
         Tile("لاقي الفرق", "t_diff", "🔍", 0xFF6FA8FF.toInt(), minAge = 1) { SpotDiff(it) },
         Tile("رتّبي بالألوان", "t_sort", "🌈", 0xFFB980FF.toInt(), bname = "رتّب بالألوان", minAge = 1) { Sort(it) },
@@ -2080,70 +2089,30 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("بيطير ولا بيعوم؟", "t_where", "", 0xFF6ED3FF.toInt()) { WhereQ(it) },
         Tile("ألوان الفاكهة", "t_fruitcol", "", 0xFFFF8A3D.toInt()) { FruitColorQ(it) },
         Tile("فوق وتحت", "t_pos", "", 0xFFB980FF.toInt()) { PosQ(it) },
-                Tile("فردي ولا زوجي", "t_oddeven", "", 0xFF2EC4B6.toInt(), minAge = 1) { OddEvenQ(it) },
-        Tile("ركّب المخلوق", "t_creature", "", 0xFFFF8AD8.toInt()) { Creature(it) },
-        Tile("احفر الديناصور", "t_dino", "", 0xFFE0702E.toInt()) { DinoDig(it) },
-        Tile("شجرة الفاكهة", "t_fruitcatch", "", 0xFF7BD148.toInt()) { FruitCatch(it) },
-        Tile("مواسير المية", "t_pipes", "", 0xFF3D8BFF.toInt(), minAge = 1) { Pipes(it) },
-        Tile("الدومينو", "t_domino", "", 0xFF8E7CFF.toInt()) { DominoRun(it) },
-        Tile("أربعة في صف", "t_fourrow", "", 0xFFFF6FB5.toInt(), minAge = 1) { FourRow(it) },
-        Tile("البولينج", "t_bowl", "", 0xFFFF9E3D.toInt(), minAge = 1) { Bowling(it) },
-        Tile("الجولف", "t_golf", "", 0xFF4DD6B0.toInt(), minAge = 2) { Golf(it) },
         Tile("نجومي", "t_stars", "⭐", 0xFFFFC83D.toInt()) { StarsScreen(it) }
     )
     fun shownList(): List<Tile> = tiles.filter { !(it.girlOnly && !G.girl) && G.age >= it.minAge }
     var shown: List<Tile> = tiles
-    var page = 0; var dotsH = 0f; val PER = 15; val COLS = 3
-    fun maxPage(): Int = max(0, (shown.size - 1) / PER)
-    fun pageTiles(): List<Tile> = shown.drop(page * PER).take(PER)
-    val dotX = ArrayList<Float>(); val arrL = RectF(); val arrR = RectF()
-    fun goPage(k: Int) { page = k.coerceIn(0, maxPage()); downI = -1; layout(); invalidate() }
-    fun drawArrow(c: Canvas, r: RectF, dir: Float, on: Boolean) {
-        p.style = Paint.Style.FILL
-        p.color = if (on) 0xCCFFFFFF.toInt() else 0x33FFFFFF
-        c.drawCircle(r.centerX(), r.centerY(), r.width() / 2f, p)
-        p.color = if (on) K.PURPLE_D else 0x99FFFFFF.toInt()
-        val w = r.width() * 0.22f; val cx = r.centerX(); val cy = r.centerY()
-        val path = Path()
-        path.moveTo(cx + dir * w, cy)
-        path.lineTo(cx - dir * w * 0.7f, cy - w)
-        path.lineTo(cx - dir * w * 0.7f, cy + w)
-        path.close()
-        c.drawPath(path, p)
-    }
     val lockR = RectF(); val starR = RectF(); var holdT = -1f; var lockHint = 0f
     val rects = ArrayList<RectF>()
     var headH = 0f
     var downI = -1; var dx = 0f; var dy = 0f
     override fun onMeasure(wm: Int, hm: Int) {
         val w = MeasureSpec.getSize(wm); val sh = resources.displayMetrics.heightPixels
-        headH = min(sh * 0.2f, (w / 2f) * 0.75f)
+        val cols = if (w > sh) 4 else 2
+        val tw = w / cols.toFloat(); val th = tw * 0.92f
+        headH = min(sh * 0.2f, tw * 0.75f)
         shown = shownList()
-        if (page > maxPage()) page = maxPage()
-        setMeasuredDimension(w, sh)
+        val rows = (shown.size + cols - 1) / cols
+        setMeasuredDimension(w, max(sh, (headH + rows * th + dp(24f)).toInt()))
     }
     override fun layout() {
         btns.remove(home)
         val sh = resources.displayMetrics.heightPixels
-        val g = dp(8f); dotsH = dp(40f)
-        val rowsN = (PER + COLS - 1) / COLS
-        val pitch = (sh - headH - dotsH) / rowsN.toFloat()
-        val th = pitch - g
-        val tw = min(W / COLS.toFloat() - g, th / 0.92f)
+        val cols = if (W > sh) 4 else 2
+        val tw = W / cols.toFloat(); val th = tw * 0.92f; val g = dp(8f)
         rects.clear()
-        val pt = pageTiles()
-        for (i in pt.indices) {
-            val col = i % COLS; val rowI = i / COLS
-            val x1 = W - g - col * (tw + g)
-            val top = headH + rowI * pitch + g / 2f
-            rects.add(RectF(x1 - tw, top, x1, top + th))
-        }
-        dotX.clear()
-        val dc = maxPage() + 1; val dstep = dp(20f); val dx0 = W / 2f - (dc - 1) * dstep / 2f
-        for (k in 0 until dc) dotX.add(dx0 + k * dstep)
-        val ay = sh - dotsH / 2f; val ar = dp(15f)
-        arrR.set(W - dp(12f) - ar * 2, ay - ar, W - dp(12f), ay + ar)
-        arrL.set(dp(12f), ay - ar, dp(12f) + ar * 2, ay + ar)
+        for (i in shown.indices) { val col = i % cols; val rowI = i / cols; val x1 = W - col * tw; rects.add(RectF(x1 - tw + g, headH + rowI * th + g, x1 - g, headH + (rowI + 1) * th - g)) }
     }
     override fun paint(c: Canvas) {
         drawBg(c, 0xFFFFE3F1.toInt(), 0xFFE9DDFF.toInt()); sparkleBg(c, 3, 30)
@@ -2163,26 +2132,29 @@ class Home(a: MainActivity) : Screen(a) {
             c.drawCircle(gx, gy, gr, sp)
             for (k in 0 until 8) { c.save(); c.rotate(k * 45f, gx, gy); c.drawLine(gx, gy - gr, gx, gy - gr * 1.5f, sp); c.restore() }
         }
-        val pt = pageTiles()
-        for (i in rects.indices) {
-            val t = pt[i]; val r = rects[i]
+        for (i in shown.indices) {
+            val t = shown[i]; val r = rects[i]
             if (i == downI) { c.save(); c.scale(0.93f, 0.93f, r.centerX(), r.centerY()) }
             box(c, r, t.color)
-            val iconS = r.height() * 0.42f; val cx = r.centerX(); val cy = r.top + r.height() * 0.4f
+            val fresh = Fresh.isNew(t.key)
+            val iconS = r.height() * (if (fresh) 0.40f else 0.42f); val cx = r.centerX(); val cy = r.top + r.height() * (if (fresh) 0.405f else 0.4f)
             Ico.icon(c, t.key, RectF(cx - iconS * 0.62f, cy - iconS * 0.62f, cx + iconS * 0.62f, cy + iconS * 0.62f), K.WHITE, Ico.acc(t.color))
             val nm = if (!G.girl && t.bname.isNotEmpty()) t.bname else t.name
             pillLabel(c, nm, cx, r.top + r.height() * 0.92f, r.width() * 0.84f, r.height() * 0.155f)
+            if (fresh) drawNew(c, r)
             if (i == downI) c.restore()
         }
-        if (maxPage() > 0) {
-            p.style = Paint.Style.FILL
-            for (k in dotX.indices) {
-                p.color = if (k == page) K.PURPLE_D else 0x66FFFFFF
-                c.drawCircle(dotX[k], H - dotsH / 2f, dp(if (k == page) 7f else 5f), p)
-            }
-            drawArrow(c, arrL, -1f, page < maxPage())
-            drawArrow(c, arrR, 1f, page > 0)
-        }
+    }
+    fun drawNew(c: Canvas, r: RectF) {
+        val pw = r.width() * 0.26f; val ph = r.height() * 0.145f
+        val bx = RectF(r.right - dp(4f) - pw, r.top + dp(4f), r.right - dp(4f), r.top + dp(4f) + ph)
+        p.style = Paint.Style.FILL; p.color = K.WHITE
+        c.drawRoundRect(RectF(bx.left - dp(1.5f), bx.top - dp(1.5f), bx.right + dp(1.5f), bx.bottom + dp(1.5f)), ph, ph, p)
+        p.color = K.GOLD
+        c.drawRoundRect(bx, ph / 2f, ph / 2f, p)
+        tp.color = K.INK; tp.textSize = ph * 0.64f
+        val fm = tp.fontMetrics
+        c.drawText("جديد", bx.centerX(), bx.centerY() - (fm.ascent + fm.descent) / 2f, tp)
     }
     fun inkOn(c: Int): Int { val rr = (c shr 16) and 255; val gg = (c shr 8) and 255; val bb = c and 255; return if ((0.299 * rr + 0.587 * gg + 0.114 * bb) / 255.0 < 0.55) K.WHITE else K.INK }
     fun pillLabel(c: Canvas, t: String, cx: Float, bottom: Float, maxW: Float, size0: Float) {
@@ -2227,19 +2199,7 @@ class Home(a: MainActivity) : Screen(a) {
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downI = rects.indexOfFirst { it.contains(e.x, e.y) }; dx = e.x; dy = e.y; invalidate() }
             MotionEvent.ACTION_MOVE -> if (downI >= 0 && hypot(e.x - dx, e.y - dy) > dp(16f)) { downI = -1; invalidate() }
-            MotionEvent.ACTION_UP -> {
-                val i = downI; downI = -1; invalidate()
-                if (i >= 0 && i < rects.size && rects[i].contains(e.x, e.y)) {
-                    Snd.click(); val t = pageTiles()[i]; Snd.say(t.key); a.openTile { t.make(a) }
-                } else if (maxPage() > 0) {
-                    if (arrL.contains(e.x, e.y) && page < maxPage()) { Snd.click(); goPage(page + 1) }
-                    else if (arrR.contains(e.x, e.y) && page > 0) { Snd.click(); goPage(page - 1) }
-                    else {
-                        val k = dotX.indexOfFirst { abs(it - e.x) < dp(12f) && abs((H - dotsH / 2f) - e.y) < dp(20f) }
-                        if (k >= 0 && k != page) { Snd.click(); goPage(k) }
-                    }
-                }
-            }
+            MotionEvent.ACTION_UP -> { val i = downI; downI = -1; invalidate(); if (i >= 0 && rects[i].contains(e.x, e.y)) { Snd.click(); Fresh.entered(shown[i].key); Snd.say(shown[i].key); a.openTile { shown[i].make(a) } } }
             MotionEvent.ACTION_CANCEL -> { downI = -1; invalidate() }
         }
     }
@@ -5909,6 +5869,19 @@ object Stars {
     fun clear() { sp?.edit()?.putInt("stars", 0)?.apply() }
 }
 
+/** علامة «جديد» على الألعاب التسعة الجديدة: بتفضل لحد ما اللعبة تتفتح مرتين */
+object Fresh {
+    val KEYS = arrayOf("t_oddeven", "t_creature", "t_dino", "t_fruitcatch", "t_pipes", "t_domino", "t_fourrow", "t_bowl", "t_golf")
+    fun opens(k: String): Int = Stars.sp?.getInt("nw_" + k, 0) ?: 0
+    fun isNew(k: String): Boolean = KEYS.contains(k) && opens(k) < 2
+    fun entered(k: String) {
+        if (!KEYS.contains(k)) return
+        val n = opens(k)
+        if (n >= 2) return
+        Stars.sp?.edit()?.putInt("nw_" + k, n + 1)?.apply()
+    }
+}
+
 // رسم الستيكر: شكل مرسوم (أقل من 100) أو صورة مدوّرة (100+)
 object Stk {
     private val p = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
@@ -6891,7 +6864,7 @@ class SpellQ(a: MainActivity) : Quiz(a) {
     override fun drawOpt(c: Canvas, i: Int, r: RectF) = label(c, ch[i], r.centerX(), r.centerY(), min(r.height() * 0.5f, r.width() / (ch[i].length * 0.9f + 1)), K.PURPLE_D)
     override fun onBack(): Boolean { a.show(GamesHub(a)); return true }
 }
-/* A2R-ASSETS-BEGIN sha256=6658f1f5ebfeaed9ad1267ff2a826bd3a5877b0515a2ac5ba3078a0a60bfb6cf bytes=18336864
+/* A2R-ASSETS-BEGIN sha256=ebf0958bdc647805eaafb445b3f363636a963bf8dc6771bbf67d9c822a9b8c95 bytes=18336864
 UEsDBBQAAAAAAAAAIVgAAAAAAAAAAAAAAAAHAAAAYXNzZXRzL1BLAwQUAAAAAAAAACFYAAAAAAAAAAAAAAAACgAAAGFzc2V0cy9m
 eC9QSwMEFAAAAAAAAAAhWAAAAAAAAAAAAAAAAAoAAABhc3NldHMvcGcvUEsDBBQAAAAAAAAAIVgAAAAAAAAAAAAAAAAKAAAAYXNz
 ZXRzL3BoL1BLAwQUAAAAAAAAACFYAAAAAAAAAAAAAAAACgAAAGFzc2V0cy9zdC9QSwMEFAAAAAAAAAAhWAAAAAAAAAAAAAAAAAkA
@@ -248497,7 +248470,7 @@ jnIpM43eC0WTV6e2fH9XmzSoJeSmpO+lf2q1Q5LtY/3fwpCsm7ryp5fP5CsFh4H9v0anlUKnA97HOXJP
 HBUF5eZ9/jijk0Dq4aQV4u34A97XOUt/AFoO1wIkbSvzZNefDrejjWXGJZjmOJphIMHGj6Jnxem4pt0l5Yl6aFmK/lJk+VAQaz8v
 o2PCXGN+sU8w07kBJRpr0LRHzTrT1j27XpoFGN26xMJKOjCcXm5aiGqidO2iln98kNYhFx/EcpO7yy/XWx7ex7n1EYBIJHZ2AFVl
 27Yl51vZyxgdmktLabz5E382gU/eKx4z2XranCGbvpEGO/mt+lkfVpFmyjJ74ewFLV9w4YSYhjBYXEzB8TLdcrUIFNpAmvIqtW3J
-ikCJOKJzpLBu36OilhDrGXNR/ggAvsf5JREAPAAAAABQSwMEFAAAAAgAkxOJXVPj6sH6PAAAWz8AABYAAABhc3NldHMvdi90X29k
+ikCJOKJzpLBu36OilhDrGXNR/ggAvsf5JREAPAAAAABQSwMEFAAAAAgAoxWJXVPj6sH6PAAAWz8AABYAAABhc3NldHMvdi90X29k
 ZGV2ZW4ub2dnvbt1VBzPszg6uAa34A6LBHd3WHxxCSG4B1gCwSGLBHeXQMLiEAgOwYMEdwhuQZPgECDAWz6f+733vnfeeef315vT
 01071VVd1WU9Z0Db3l4PQAb+6+qmkuB8HFHQHHKQaJG8X3laOUIfHyAxGv47Q6Tm37EMSfuREvjflEiIcUjK0ghP9uF/XX0o/7J5
 gsBqvPS2E+Z/xodovAKP0+kQt62b9SsbW08pBNIageQXfUTSuzha/UuHhPbvyCivYIgEyAIAhTwBB1qVdbz4IClD7NMPBfJDoAEa
@@ -248706,7 +248679,7 @@ MgvtT4OQ0WOdrInTT1xi5aNOB2JGQ84N6Xg8QQd1Z7POvtTbt7aBK/WBMU1qvVn1L3trGW+dhzO8Tj4f
 Hv+FwkfbYxnZ123VZzEEYeaFEyTlycZfYby0HbzkG35EHU+Fblxsq2unGs5DZSa+ZRR6F+1Ji688fRZlT0kdbnddL1VBh2T0eoNE
 RkD3xd1eX4AtFif/qO5okln76/1rv8/WC6J/D3LLO3S5FK2K8yHVlBH5tXSgcF7SmrWaZRnCX0hAR1NLOC5ArR+jtFPruhvlfnrt
 P/7x7O9flPHpO/X9/Of2wS25vo1FEg/yZbvDw8wf+/6iKGaOdBLkNxlCgubwYKPut4CfVf8hGkhjwdw+M5JxTXo5k88heXiqeOYO
-0s9gnfxySJSNvexCXqDflvr/AlBLAwQUAAAACACTE4ld7F0zqNQ1AAA0OAAAFwAAAGFzc2V0cy92L3RfY3JlYXR1cmUub2dnvXl1
+0s9gnfxySJSNvexCXqDflvr/AlBLAwQUAAAACACjFYld7F0zqNQ1AAA0OAAAFwAAAGFzc2V0cy92L3RfY3JlYXR1cmUub2dnvXl1
 VB3P0uBc3C24E/QSNIHgEiC4XghuQYPLxSV4cHeCu7tbAgR3CG7BLbglEGAv+b33vW/37Nnz/bVzerprprqrq7p0ziiZm6sCcMC/
 LldTpW9PIysJIi6IEuRi52hkAX16AXqu/s8Mnup/xhKQ0tNK4L+vBMHGNCcqfSzRx/929cL/QwYThpV/72L2+iUbJ6xxvHqaTgW7
 TW2N7UxMHYVgSGMY8iXvE5La2sLon3UgxH/G52Li6iBAFACIxXCYESuMo/gHCGgiSHKzxYbA/RRiEzR5dOIh/H3c/cTGUi0mYWKD
@@ -248890,7 +248863,7 @@ lH9PX4ZFSBUt+ZR8PZofdNNu/7W14J06wtJ9Ypc+HPDQxKfiA7xBtZHjXLIUWP3odpNBR4yt9rFrra07
 dFx7sU8/NcKrfvLTLu0DJeMx83sx+GhHrd586WcbOLaSH4I4Siz5myYO2uJpstn4KvD00ELEZiGoi2hcwOpcSwEq8Lx8fuTtJOGU
 LN6WVz6xHluTN/jYYoChudpO+jjCLHXFTWzjxWY4s+SFV4Xzuk2VlaLUWwQKwtGseCjjEeHGfOeXOR6FSqgScjAXm012uJTl/feA
 8myn9ftOz/5XMaiPHljlybLOWEBnkXsgCoBV+vbzu/BG0kPM8j8tcoX8Y2jEJqei6/CO4Rc+LYFQH/cz+nEiKpO1e7GvR5+FQF9d
-T69ogq7iht3e0BPvZGz3+I+GVhtmkSklzO8s4G2gK7zMJFYSaoiD4yiwFf1kn/GLiRf4X1BLAwQUAAAACACTE4ldjS8yuZM5AADi
+T69ogq7iht3e0BPvZGz3+I+GVhtmkSklzO8s4G2gK7zMJFYSaoiD4yiwFf1kn/GLiRf4X1BLAwQUAAAACACjFYldjS8yuZM5AADi
 OwAAEwAAAGFzc2V0cy92L3RfZGluby5vZ2e9uXVUHM+zODpIcIfgmkBgg3twt8UXXyx4cFkkuEvw4O4SXIIEh+DubgGChWDBEgjw
 ls/nfu+975133vn99WZ7umumuqqruqznrKqVlQaACPzXVTBIOfs0ZvBaMyFQI7g7uphaw55eILzQ/ncGf+2/YxmC6hMl8L8pEeBj
 qQNkDEf88X9d/Uj/ssGGY5VM3C35uNg44Y2D+2k6Dfy2cDBzNLdwEYEjzeBIrjdPSFo7a9N/6RCe/Tu+kJTSRgDEAYBUEu/1syqz
@@ -249088,7 +249061,7 @@ A42zaJtyulmyQJ/DWZNg8O5cD6Krc36gsoyKyY9MHctMI9QQPiJ3Px5ZJrPQyxcimSPWa+eR9Qo3Og8w
 8OCxAttHBAjuvPmBPHOFCsUv01cPAlU/3h7qEg1UhHcVgvBKIdwY6ifNkjYxFoJIt1TznY1tCqJKiJZjNUoDOCQ1hwiuCpUObRSH
 Qxb4zA9glYsf36PwSHDmmJM+oHr5zELb6sZ//Syil/1k85y574W3BNLG4h8bf6KpFz8BIiqzetbwxyq9BOiIHuCC8vgTg0gsBad7
 0RqRQyxu+Ut0KcpbA1k90ZnJ0DqYMzCZmupiq8mu2jc6OhrFlzlAaNAeGcV4QiK5NedbLHJe36CH8T59wBHx/wJQSwMEFAAAAAgA
-kxOJXar9ivkgNAAAgTYAABkAAABhc3NldHMvdi90X2ZydWl0Y2F0Y2gub2dnvXl1VBzP1mAPEpwAIQS3QGBwdwgugw8JDsHdB/cg
+oxWJXar9ivkgNAAAgTYAABkAAABhc3NldHMvdi90X2ZydWl0Y2F0Y2gub2dnvXl1VBzP1mAPEpwAIQS3QGBwdwgugw8JDsHdB/cg
 ITjB3V1DgjshaIK7u1sIBJcd8nvve9/u2bPn+2v7VFfd7lt16/qtPq1sbq4GIAD/uuS4vl89jvTHSc9A5CBXeycjS9jjCxC1+j8z
 eD//M5aAlB9XAv99JQg+wkpK/mCLPvy3qxvxHzJYcKyCoasZDwcLO7yxcT5Op4DfpnbG9iamTsJwpDEcycH3iKS0sTT6Zx0I+Z+R
 WlxCHQSIAgChOA4DcoVxlEDfc6oIotxs8QFwL5n4CFUejcRHgR7uXkJjmUaTMPH+9yMxb4HHBfmkGipOcszb6bA8Qo2fjjuUcGiT
@@ -249266,7 +249239,7 @@ CRyd5QWVLMrTh/OCNrjIr0tnJhBDlDMVUu0RK17NkIZRMC2WoZmyCKONh5olouy11L4nUTp2PKkO+LZH
 GKowobhfW59kJgNGfNoITeibD+chO3f+/eeizXb2yVLRrKMfTgleIwbe8zJbwULFb5nZg3lu3NVVKtnTTnKN2XIJgd21dL84ijov
 1bZ15byE0vyI7B0/KkD3DGBV9y0qJtnBbpaJu/EowvRac1Pc37ouCJTQQtHwFlHXSwPkzAXIR2rSfyX6t4zubisO5wJtIfwSIIM1
 gwJbqaE6ZL66i/CImW83c8be79ahfIIqUpVtQZgd9eNeb94aaNHXXYcjnl5Pn1LElH6xXpRSsjLSEHC6xRpyV1ELqNhdazrGcPpE
-N/vsj/ue6SuYBXGvzyTXIjkLQcuGf/UJrHQEYan3ihYX/pkPv/4XUEsDBBQAAAAIAJMTiV38lCHSpi8AAA8yAAAUAAAAYXNzZXRz
+N/vsj/ue6SuYBXGvzyTXIjkLQcuGf/UJrHQEYan3ihYX/pkPv/4XUEsDBBQAAAAIAKMViV38lCHSpi8AAA8yAAAUAAAAYXNzZXRz
 L3YvdF9waXBlcy5vZ2e9eXVUVd/W6Ka7OyQkD91Kdx3SQx9CUrpbQLoRke5OCUFKukG6W7pBRaQUFN7G373f/d4bb7zx/fXOWHut
 ufdcc64516y1xtGwttYCEIF//dAzpaUexr6k2vcINAhezm7mtu4PHxAe6/4z40ntP2MFgsYDJfDfKRHAUTTGVwZX6v6//QaQ/mGD
 A2JVzbxeCPFx8YKNh/9hOi34WDlZOFtauYmDSAsQyff0AUnnYGv+Dx0Cyj/jYxlZXQQAFI9cBp8NpdoiXuQTCX0cRWG+zAhk6JHM
@@ -249429,7 +249402,7 @@ tsIujiJ4PUe15t85w15wuvPHCMEwyjW5nn3HDzATbPJ1m3FbJM9h+aYLrJOthOIBch+bEKr7q+SPvsBm
 gxnuej1DixD9MubMYAl/K90FROZANuKmjYiqg1QqpUbpsZQXmqoaGyNYr9cdyvCe+tm7CDKPxjOzO/vtLTTQfhUdV+PvyDv36hxC
 WkdbCZYEBkICmACp4QEx9boPQb42a5kK6O4RH1ddKXFDvHRd1L8loU/kFoUdJfbZ7J/aHMh6wugu21+Lx73bC/FY1MOuyjNRO8+/
 UiXu6Or28LCXGF1oICCqR5tXIht9Yr12XSys4Nt73SSGBXRGCjMbzGp/jPr12HF0xmvCa0nyjzN4lJpzlwy3Pv6dNtMTwml+tUwS
-ZI6Rxm2Ckqx6N7Kco7jZlrEDMA/GWe/sdDN2Eb+y6xYn97dPH7QKip3a/MX3mhsnfVALWBjFyoVjYqIB/wtQSwMEFAAAAAgAkxOJ
+ZI6Rxm2Ckqx6N7Kco7jZlrEDMA/GWe/sdDN2Eb+y6xYn97dPH7QKip3a/MX3mhsnfVALWBjFyoVjYqIB/wtQSwMEFAAAAAgAoxWJ
 XT7t2TfcLgAARzEAABUAAABhc3NldHMvdi90X2RvbWluby5vZ2e9eXVYVF/X6Bm6REq6pQapAaRbJAYJBySGlEG6h5BSkFBCuqSk
 kZTuUroRJCSVkC5BkL4Hf+/7vd+9z33u8/1159ln73XO2nvttfbK/YymlZU2gAH868fPMvniZryUIr0NYYR4OLma26BvPkBYdf+Z
 IVr+z1gI0bxZCfz3lRBwDK/g9yCWu/5vvy7Mf8jcArGPnnpYigjywcAmIHQznQl8njminCyeuUqDSBSIFBS7QTLb25j/sw6C/c/I
@@ -249590,7 +249563,7 @@ FpQ/6mZ4hWwFaTQZPMdQEv5i7F0cm9ZUqqcQK4CP8Dx+p46ZUUcTKsrX24mqRvkzPtUr2hXL2joOV76F
 943xu0Pe21ZxhWn1z+8vmOm0LB4djS5qj+kdbxnPzeAM6kMzJPIOi92EhEfOn6rkm4ppmepwSxurUdwyeSWfPdAt0fvUhW9LPflb
 j8RkAbwKe2Ht2w8sObVyTK1HYpazkfm8RyOTMz+OnzpF4ioHnq5MtfSK6bOZoAth6QYJOVOkOjQdHxKNknbwGMluiVxwaPulWKLg
 EgVrYZPqnoPE6vP0Kc3KMj5i9uklSsVbZMJPb+NO36nb4qsYQTkhQ94RSZK19pyKvwT228Nq2eQcjhWqoqXCS9TjzALJ1PJXujjL
-lT6qmqj/Qkv8znMecfye0TplYhuMsf9K5txrImDMGgv4X1BLAwQUAAAACACTE4ld52u2rDhGAACfSAAAFgAAAGFzc2V0cy92L3Rf
+lT6qmqj/Qkv8znMecfye0TplYhuMsf9K5txrImDMGgv4X1BLAwQUAAAACACjFYld52u2rDhGAACfSAAAFgAAAGFzc2V0cy92L3Rf
 Zm91cnJvdy5vZ2e8u3VUHk2zODi4BgjukuAOwd01uGtwd3d3dwgW3B/cCW7BCe4ECO7Bg+3D+97v3rt79uz5/bVzerrrmeqururS
 YQ4K5uYqACTwX5f7ctbL2yh881gDQQzhZu9kZOn89gDig/q/Mzhr/x3LIRTeVgL/eyUEePQVSwxGEXr9X9cg1L9k3oGxnw3dzDhY
 GVnAjfnT23QS8G1qZ2xvYurED0Yag5GsXG9IUhtLo3/XQcD8O34QEVWHAIQAAFcEjRYGZBzH8wOLLAavIE9klGaYSGSarJBcNIJn
@@ -249830,7 +249803,7 @@ v0WXLHHRSzihU8rpagwbl8Pw62iMdnE3Mjv11rrACH2KJ7dVea1vA94n2mE/AEGCnYehKqeiHTr5bav7
 +mSOrNZvFH8V7fGozSc+8Bnr81qffQkD4+WZXBYzrN8mRdm9UWJnDfyivKNPuep2KyiWGo4XbS4SDPR20y2XTTt0KDt5uPSuVxed
 GeMA3kdaM2cKCKGCawGK4Wzb9t/2jWtnKKux8t21d9NEjU3hLTkQIZ1NfU1eYZDCaAm4+4VpO13XNy/vN6G3ndkTz2TiotYtr+7+
 xYtcYhJGd2WGdzNXie8VUmiC7L3j0SJ1+62TaSMwgTZF/n5i79IGpaEMCr6n+aKIooEDjy27WJRlYrNm1xoD282eyh5QYgovecpT
-CSBeZvySJ1R/XgJljHaPnub3xDfNdg1Ac2LwH9/9vqO8mlLPfBz+MpvIkiAbv7U1AaFfO8DPk2rjy5cASABQSwMEFAAAAAgAkxOJ
+CSBeZvySJ1R/XgJljHaPnub3xDfNdg1Ac2LwH9/9vqO8mlLPfBz+MpvIkiAbv7U1AaFfO8DPk2rjy5cASABQSwMEFAAAAAgAoxWJ
 XYamfEPLLwAAODIAABMAAABhc3NldHMvdi90X2Jvd2wub2dnvXl1VFXf1uimpLtTQBAOEh6kuyQOfUjpRkrikJIKiNItXdLdnSLd
 jZTSDQICIghv4+/e737vjTfe+P56e6y91tx7rjVjzVr7HFVraw0AGfjXRVsFJbgf839F7CPRIbk7upjZIO5fIDFq/zODv/KfsQhJ
 9X4l8N9XIoGjcVz3CJ7E3X+7elD+IYMLYpVM3a34uDmhYHv67H76Q/C2fGXuaGHpIgoizUEkt8A9kt7exuyfdUho/4yMUtLaSIAE
@@ -249994,7 +249967,7 @@ cUFk0oIyTO3Fw/CMEZshfB0PZWkKOyj5tJbN+G0vy/4ONCYz6HE8SU6kN9fE/OpsrnpOU8zVRgmEcIHs
 c8ejWMuykkZ/yh/C+uZosfiTr2/SP2DOyiKMFp2nao5ibVSD9/6ca8cIChOWWHAFDyFbp/LNtD0t1yoHNqgCN+5wARN+fcpxHuwf
 vhvsPCJrmnF+iGkLu7G+sY6xC7v06dmMpcbeTuk4V7LLi8bmg6aT+nA9NxZo70eVB29vYon5PH8siFRKNO2mRlvHWF0WGZ6PDE29
 S7w2dTmP6aV2BPgpDijU94CXqIPogJq+R4is9XrieWbQSTcfvlz63dV4s3EcQnyFBkfWTUDsYbypxW/VvrI/n1etFF4tz/zezxkx
-NBVobTmczWQsVBV6egOZp+yvljvhCX4RXHDtShgjrOad2/6kSsU/F42eC/l/AVBLAwQUAAAACACTE4ldtpnGZ8MwAAAjMwAAEwAA
+NBVobTmczWQsVBV6egOZp+yvljvhCX4RXHDtShgjrOad2/6kSsU/F42eC/l/AVBLAwQUAAAACACjFYldtpnGZ8MwAAAjMwAAEwAA
 AGFzc2V0cy92L3RfZ29sZi5vZ2e9eXVUHM/S6BBcggeXhQBhSSBYcHcWzSLB3d09uAULsmjQAMGdxTUEC+4WIAT3BCcEeEt+9373
 e++8887315vT010z1VVd1WU9Z1QsLdWAR8C/rqBhpbKHMfV83xeJBsnD0cXE2vXhBRK95j8zeKv/GUuQVB4ogf9OiYQYF0i+wnHF
 7v/b1Yv8D5vHCKyisYcFDycbB6Kxcz1Mp0Xc5g6mjmbmLsIIpCkCycn3gATZWZv8Q4eE+s9ILyGpiQSIAQCZBD4LaoVpnMDAE7oY
@@ -250161,7 +250134,7 @@ K6/y1NWyLiNJgu1a/JNa1HubSM122BeklbkFY95HLRhzuPjSTJrlTevY23f2l/PrTcf7yrdR+tW4KKbV
 H6W+ufIo5CXN0Xizlahkgnerro+iDcRtnb2jTqBRvXV+7zoGK+Q0d8cHpan7pr7tYVu/KSkmCFcfLNUEgOzt9HdEplDv+YVSVGL7
 /kOUdh9jjjX1lBitjcV2ilt/vDvxnj43usZP8TSpKHr7Nqiy3FluqDIKwV+xI35IqiLx0W79WDf4k2TbcXqVWrd7nbz+4j059/Cn
 BY9wqxIrB7+d39G8kujE3+A3d6Y1L1b6m1E8kaZ/hmbhxj9fxNSmMWix5pWZeXWZ73z8I7fyj+TF4Dm/OrkhTd1wZc669zank23L
-UAXWwFmzUQJrjePnow8b25OKwcHW/W5Ew4PtbS/rp62n3Gv90ubLCvcHyyx2uWiPJuiR/xdQSwMEFAAAAAgAkxOJXUzGW5nOOAAA
+UAXWwFmzUQJrjePnow8b25OKwcHW/W5Ew4PtbS/rp62n3Gv90ubLCvcHyyx2uWiPJuiR/xdQSwMEFAAAAAgAoxWJXUzGW5nOOAAA
 KzsAABEAAABhc3NldHMvdi9vZV9xLm9nZ726dVQdz7M4OBd396AJdrHgFiBA0AsEt4u7u7uTBAtBgltwh+AOIVgguGtwJ7jLXj6f
 933v7Z49e35/7Zye7pqp7uqqLus+M4oWFqoAHPBf1/U7bpbntsa7sApECXJ3cDa2cnl+AXqp8W8Pvqp/22KQ4vNI4H+PBMHa1P3H
 FizRp/919cD/SwYThpU3cjfn5WTjgBV2rufuVLDbzN7EwdTMWRiGNIEhOfmfkdS2Vsb/jgMh/tu+FH+nAQJEAYBEHIcJsdwkRrCf
@@ -251374,14 +251347,14 @@ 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
-pAGZOhQBYXNzZXRzL3Yvd193YWxrLm9nZ1BLAQIUAxQAAAAIAJMTiV1T4+rB+jwAAFs/AAAWAAAAAAAAAAAAAACAAdd+FAFhc3Nl
-dHMvdi90X29kZGV2ZW4ub2dnUEsBAhQDFAAAAAgAkxOJXexdM6jUNQAANDgAABcAAAAAAAAAAAAAAIABBbwUAWFzc2V0cy92L3Rf
-Y3JlYXR1cmUub2dnUEsBAhQDFAAAAAgAkxOJXY0vMrmTOQAA4jsAABMAAAAAAAAAAAAAAIABDvIUAWFzc2V0cy92L3RfZGluby5v
-Z2dQSwECFAMUAAAACACTE4ldqv2K+SA0AACBNgAAGQAAAAAAAAAAAAAAgAHSKxUBYXNzZXRzL3YvdF9mcnVpdGNhdGNoLm9nZ1BL
-AQIUAxQAAAAIAJMTiV38lCHSpi8AAA8yAAAUAAAAAAAAAAAAAACAASlgFQFhc3NldHMvdi90X3BpcGVzLm9nZ1BLAQIUAxQAAAAI
-AJMTiV0+7dk33C4AAEcxAAAVAAAAAAAAAAAAAACAAQGQFQFhc3NldHMvdi90X2RvbWluby5vZ2dQSwECFAMUAAAACACTE4ld52u2
-rDhGAACfSAAAFgAAAAAAAAAAAAAAgAEQvxUBYXNzZXRzL3YvdF9mb3Vycm93Lm9nZ1BLAQIUAxQAAAAIAJMTiV2GpnxDyy8AADgy
-AAATAAAAAAAAAAAAAACAAXwFFgFhc3NldHMvdi90X2Jvd2wub2dnUEsBAhQDFAAAAAgAkxOJXbaZxmfDMAAAIzMAABMAAAAAAAAA
-AAAAAIABeDUWAWFzc2V0cy92L3RfZ29sZi5vZ2dQSwECFAMUAAAACACTE4ldTMZbmc44AAArOwAAEQAAAAAAAAAAAAAAgAFsZhYB
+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
 A2R-ASSETS-END */
