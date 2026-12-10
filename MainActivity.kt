@@ -182,37 +182,110 @@ object Snd {
         }
         return p
     }
-    fun playAsset(path: String): Boolean {
+    /** v44: المؤثرات (بوب/دينج/…) ميقطعوش الكلام وبيوطّوا صوتهم وهو شغال */
+    fun fxVol(): Float = if (busyRaw()) 0.4f else 1f
+    fun playAsset(path: String, vol: Float = 1f): Boolean {
         val id = synchronized(poolIds) {
             poolIds[path] ?: try { val nid = pool().load(am.openFd(path), 1); if (nid > 0) poolIds[path] = nid; nid } catch (_: Throwable) { 0 }
         }
         if (id <= 0) return false
         val ready = synchronized(poolIds) { if (loaded.contains(id)) true else { waitPlay[id] = SystemClock.uptimeMillis(); false } }
         if (!ready) return true
-        return try { pool().play(id, 1f, 1f, 1, 0, 1f); true } catch (_: Throwable) { false }
+        return try { pool().play(id, vol, vol, 1, 0, 1f); true } catch (_: Throwable) { false }
     }
     /** v28: فيه صوت بيتقال دلوقتي (حكاية أو سؤال)؟ — علشان الشاشة متنامش في النص */
-    fun busy(): Boolean = (try { mp?.isPlaying == true } catch (_: Throwable) { false }) || Tts.speaking()
+    fun busy(): Boolean = busyRaw() || pending()   // v44
     // v29: الصوت كان بيتأخر عن الحركة (البلالين بتقول لون بلونة قديمة). دلوقتي:
     // - كل say جديدة بتوقف اللي قبلها فورًا، وvgen بيتزوّد فأي تكملة قديمة (chain/later) بتتلغي
     // - الكلمات القصيرة في الألعاب السريعة بتتحمّل مسبقًا في SoundPool (preload) فبتشتغل فورًا حتى على أندرويد ٥
     @Volatile var vgen = 0
     private var qStream = 0
+    // v44: قناة صوت واحدة. الكلام اللي جاي من دوسة الطفل بيوقف اللي قبله (زي ما كان)، لكن الكلام اللي جاي
+    // من تايمر (سؤال جديد/مدح/ستيكر) ميقطعش جملة «محمية» (المقدمة، المدح + الاسم، اسم الإجابة الصح، السؤال)
+    // ولا يتكلم فوق صوت شغال — بيستنى دوره في طابور ويتقال بعده
+    @Volatile var inTouch = false
+    private var forcing = false
+    @Volatile private var protGen = -1
+    private var quickEnd = 0L
+    private var ttsAt = 0L
+    private var chainPs: List<MediaPlayer> = emptyList()
+    private val durMs = HashMap<String, Long>()
+    private class QItem(val tag: String, val at: Long, val f: () -> Unit)
+    private val waitQ = ArrayList<QItem>()
+    private val qh = Handler(Looper.getMainLooper())
+    /** v44: المقدمات والتعليمات والأسئلة محمية تلقائيًا */
+    private val PROT = Regex("(^q_|_q\\d*$|_go$|^wc_q|^p\\d$|^v_unlock$|^km_win$|^qs_win$|^g_done$|^av_ok$)")
+    fun autoProt(key: String): Boolean = PROT.containsMatchIn(key)
+    private fun killMp() {
+        val l = chainPs; chainPs = emptyList()
+        for (p in l) { try { p.stop() } catch (_: Throwable) { }; try { p.release() } catch (_: Throwable) { } }
+        mp?.let { try { it.stop() } catch (_: Throwable) { }; try { it.release() } catch (_: Throwable) { } }; mp = null
+    }
+    /** v44: فيه صوت شغال فعلاً دلوقتي؟ (تسجيل، جملة متسلسلة، كلمة سريعة من SoundPool، أو صوت الموبايل) */
+    fun busyRaw(): Boolean {
+        val now = SystemClock.uptimeMillis()
+        if (now < quickEnd) return true
+        if (now - ttsAt < 600) return true
+        if (chainGen == vgen && chainPs.isNotEmpty()) return true
+        return (try { mp?.isPlaying == true } catch (_: Throwable) { false }) || Tts.speaking()
+    }
+    private fun protecting(): Boolean = protGen == vgen && busyRaw()
+    /** v44: لو جملة محمية شغالة والكلام ده مش من دوسة الطفل → يستنى دوره. لو من دوسة → يمسح الطابور ويتقال على طول */
+    private fun gate(tag: String, f: () -> Unit): Boolean {
+        if (forcing) return false
+        if (inTouch) { synchronized(waitQ) { waitQ.clear() }; return false }
+        if (!protecting()) return false
+        enqueue(tag, f); return true
+    }
+    private fun enqueue(tag: String, f: () -> Unit) {
+        synchronized(waitQ) {
+            if (tag.isNotEmpty()) waitQ.removeAll { it.tag == tag }
+            while (waitQ.size >= 3) waitQ.removeAt(0)
+            waitQ.add(QItem(tag, SystemClock.uptimeMillis(), f))
+        }
+        qh.removeCallbacks(pump); qh.postDelayed(pump, 80)
+    }
+    private val pump: Runnable = object : Runnable {
+        override fun run() {
+            val head = synchronized(waitQ) { waitQ.firstOrNull() } ?: return
+            val waited = SystemClock.uptimeMillis() - head.at
+            if (!busyRaw() || waited > 12000) {
+                synchronized(waitQ) { waitQ.remove(head) }
+                forcing = true; try { head.f() } catch (_: Throwable) { } finally { forcing = false }
+            }
+            if (synchronized(waitQ) { waitQ.isNotEmpty() }) qh.postDelayed(this, 80)
+        }
+    }
+    /** v44: يتقال بعد ما أي صوت شغال يخلص (من غير ما يقطعه) — لو مفيش حاجة شغالة يتقال على طول */
+    fun queue(tag: String, f: () -> Unit) {
+        if (!busyRaw() && synchronized(waitQ) { waitQ.isEmpty() }) f() else enqueue(tag, f)
+    }
+    fun pending(): Boolean = synchronized(waitQ) { waitQ.isNotEmpty() }
+    fun dropQueue() { synchronized(waitQ) { waitQ.clear() }; protGen = -1 }
+    /** v44: صوت الموبايل بيوقف أي تسجيل شغال الأول (كان بيتكلم فوقه) */
+    fun tts(text: String) {
+        if (text.isBlank()) return
+        if (gate("tts:" + text) { tts(text) }) return
+        vgen++; stopQuick(); killMp(); ttsAt = SystemClock.uptimeMillis(); Tts.say(text)
+    }
+    fun sayP(key: String) = say(key, true)
     fun voicePath(key: String): String? = arrayOf("v/" + key + (if (girl) "_girl" else "_boy") + ".ogg", "v/$key.ogg").firstOrNull { n -> try { am.openFd(n).close(); true } catch (_: Throwable) { false } }
     fun preload(keys: List<String>) {
-        Thread { for (k in keys) { val pth = voicePath(k) ?: continue; synchronized(poolIds) { if (!poolIds.containsKey(pth)) try { val nid = pool().load(am.openFd(pth), 1); if (nid > 0) poolIds[pth] = nid } catch (_: Throwable) { } } } }.start()
+        Thread { for (k in keys) { val pth = voicePath(k) ?: continue; synchronized(poolIds) { if (!poolIds.containsKey(pth)) try { val nid = pool().load(am.openFd(pth), 1); if (nid > 0) poolIds[pth] = nid } catch (_: Throwable) { } }
+            // v44: مدة الكلمة علشان نعرف إمتى تخلص (SoundPool مبيقولش)
+            if (synchronized(durMs) { !durMs.containsKey(pth) }) try { val fd = am.openFd(pth); val r = android.media.MediaMetadataRetriever(); try { r.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length); val d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(); if (d != null) synchronized(durMs) { durMs[pth] = d } } finally { try { r.release() } catch (_: Throwable) { }; fd.close() } } catch (_: Throwable) { } } }.start()
     }
-    private fun stopQuick() { if (qStream != 0) { try { pool?.stop(qStream) } catch (_: Throwable) { }; qStream = 0 } }
-    fun say(key: String) {
-        vgen++; stopQuick()
+    private fun stopQuick() { if (qStream != 0) { try { pool?.stop(qStream) } catch (_: Throwable) { }; qStream = 0 }; quickEnd = 0L }
+    fun say(key: String, prot: Boolean = autoProt(key)) {
+        if (gate(key) { say(key, prot) }) return   // v44
+        vgen++; stopQuick(); if (prot) protGen = vgen
         try {
-            mp?.let { try { it.stop() } catch (_: Throwable) {}; it.release() }
-            mp = null
+            killMp()   // v44: بيوقف كمان باقي الجملة المتسلسلة (كانت ممكن تكمّل فوق الجديد)
             // متحمّل مسبقًا؟ يشتغل فورًا
-            voicePath(key)?.let { pth -> val id = synchronized(poolIds) { poolIds[pth] ?: 0 }; if (id > 0 && synchronized(poolIds) { loaded.contains(id) }) { Tts.stop(); val st = pool().play(id, 1f, 1f, 2, 0, 1f); if (st != 0) { qStream = st; return } } }
+            voicePath(key)?.let { pth -> val id = synchronized(poolIds) { poolIds[pth] ?: 0 }; if (id > 0 && synchronized(poolIds) { loaded.contains(id) }) { Tts.stop(); val st = pool().play(id, 1f, 1f, 2, 0, 1f); if (st != 0) { qStream = st; quickEnd = SystemClock.uptimeMillis() + (synchronized(durMs) { durMs[pth] } ?: 1200L) + 60; return } } }
             var fdc: android.content.res.AssetFileDescriptor? = null
             for (nm in arrayOf("v/" + key + (if (girl) "_girl" else "_boy") + ".ogg", "v/" + key + (if (girl) "_girl" else "_boy") + ".wav", "v/$key.ogg", "v/$key.wav")) { try { fdc = am.openFd(nm); break } catch (_: Throwable) { } }
-            if (fdc == null) { Tts.sayKey(key); return }
+            if (fdc == null) { if (Tts.KEYS.containsKey(key)) ttsAt = SystemClock.uptimeMillis(); Tts.sayKey(key); return }
             Tts.stop()   // v30: تسجيل جديد ميتكلمش فوق صوت موبايل قديم
             val fd = fdc   // v3: مفيش تسجيل → صوت الموبايل (لو فيه عربي)
             val p = MediaPlayer()
@@ -223,13 +296,14 @@ object Snd {
         } catch (_: Throwable) { }
     }
     /** v12: يشغّل كذا تسجيل ورا بعض (سؤال + أرقام). لو أي تسجيل ناقص: صوت الموبايل بالجملة كاملة */
-    fun chain(keys: List<String>, fallback: String) {
+    fun chain(keys: List<String>, fallback: String, prot: Boolean = keys.isNotEmpty() && autoProt(keys[0])) {
+        if (gate("ch:" + keys.joinToString(",")) { chain(keys, fallback, prot) }) return   // v44
         try {
             val names = keys.map { k -> listOf("v/" + k + (if (girl) "_girl" else "_boy") + ".ogg", "v/$k.ogg").firstOrNull { n -> try { am.openFd(n).close(); true } catch (_: Throwable) { false } } }
-            vgen++; stopQuick(); val g = vgen
-            if (names.any { it == null }) { Tts.say(fallback); return }
-            mp?.let { try { it.stop() } catch (_: Throwable) {}; it.release() }
-            mp = null; Tts.stop()
+            vgen++; stopQuick(); val g = vgen; if (prot) protGen = g
+            killMp()   // v44: قبل صوت الموبايل كمان (كان بيتكلم فوق التسجيل)
+            if (names.any { it == null }) { if (fallback.isNotBlank()) { ttsAt = SystemClock.uptimeMillis(); Tts.say(fallback) }; return }
+            Tts.stop()
             // v32: كل التسجيلات بتتجهّز قبل ما نبدأ وبتتوصل ببعض (setNextMediaPlayer) → الاسم ييجي على طول بعد المدح من غير سكتة
             val ps = names.map { n -> val fd = am.openFd(n!!); val p = MediaPlayer(); p.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length); fd.close(); p.prepare(); p }
             for (i in ps.indices) {
@@ -241,35 +315,35 @@ object Snd {
                     it.release()
                 }
             }
-            chainGen = g; mp = ps[0]; ps[0].start()
+            chainGen = g; chainPs = ps; mp = ps[0]; ps[0].start()
         } catch (_: Throwable) { }
     }
     /** v32: لو فيه جملة متسلسلة (مدح + اسم) لسه شغالة، الصوت ده يستنى لحد ما تخلص بدل ما يقطعها */
     @Volatile private var chainGen = -1
     private val afterChain = ArrayList<String>()
-    private fun chainDone(g: Int) { if (chainGen != g) return; chainGen = -1; val q = synchronized(afterChain) { val c = ArrayList(afterChain); afterChain.clear(); c }; if (q.isNotEmpty() && g == vgen) Handler(Looper.getMainLooper()).postDelayed({ if (g == vgen) for (k in q) say(k) }, 120) }
-    fun sayAfter(key: String) { if (chainGen == vgen && mp != null) synchronized(afterChain) { afterChain.add(key) } else say(key) }
+    private fun chainDone(g: Int) { if (chainGen != g) return; chainGen = -1; chainPs = emptyList(); val q = synchronized(afterChain) { val c = ArrayList(afterChain); afterChain.clear(); c }; if (q.isNotEmpty() && g == vgen) Handler(Looper.getMainLooper()).postDelayed({ if (g == vgen) for (k in q) say(k) }, 120) }
+    fun sayAfter(key: String) { queue(key) { say(key) } }   // v44: بيستنى أي صوت شغال (مش الجملة المتسلسلة بس)
     /** v30: أرقام المدح المسموحة — p3 اتسجّل من جديد «هايل» (أحمد 2026-12-09) */
     val PRAISE_OK = intArrayOf(0, 1, 2, 3, 4, 5)
     fun praise() = praiseN(PRAISE_OK.pick())
     /** v29: فيه تسجيل للمفتاح ده؟ (A2R-AUDIO2 أو الأصلي — الاتنين بيتفكّوا في assets/v وقت البناء، الجديد فوق القديم) */
     fun has(key: String): Boolean = arrayOf("v/" + key + (if (girl) "_girl" else "_boy") + ".ogg", "v/$key.ogg").any { n -> try { am.openFd(n).close(); true } catch (_: Throwable) { false } }
     /** v29: كلمة المدح + اسم الطفل بعدها (لو فيه اسم وله تسجيل) — لو تسجيل الاسم ناقص: المدح بس، من غير أي رسالة */
-    fun praiseN(i: Int) { val nk = Kid.clip(); if (nk != null && has("p$i")) chain(listOf("p$i", nk), "") else say("p$i") }
-    fun stopVoice() { vgen++; stopQuick(); mp?.let { try { it.stop() } catch (_: Throwable) {}; it.release() }; mp = null; Tts.stop() }
+    fun praiseN(i: Int) { val nk = Kid.clip(); if (nk != null && has("p$i")) chain(listOf("p$i", nk), "", true) else say("p$i", true) }   // v44: المدح + الاسم محميين
+    fun stopVoice() { vgen++; stopQuick(); synchronized(waitQ) { waitQ.clear() }; protGen = -1; killMp(); Tts.stop(); ttsAt = 0L }   // v44: الخروج بيمسح الطابور كمان
 
-    fun pcm(s: ShortArray) {
+    fun pcm(s: ShortArray, vol: Float = 1f) {
         if (active.incrementAndGet() > 7) { active.decrementAndGet(); return }
         try {
             Thread {
                 try {
                     val t = AudioTrack(AudioManager.STREAM_MUSIC, SR, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT, max(s.size * 2, 1024), AudioTrack.MODE_STATIC)
-                    try { t.write(s, 0, s.size); t.play(); Thread.sleep(s.size * 1000L / SR + 80); t.stop() } finally { t.release() }
+                    try { if (vol < 1f) try { @Suppress("DEPRECATION") t.setStereoVolume(vol, vol) } catch (_: Throwable) { }; t.write(s, 0, s.size); t.play(); Thread.sleep(s.size * 1000L / SR + 80); t.stop() } finally { t.release() }
                 } catch (_: Throwable) { } finally { active.decrementAndGet() }
             }.start()
         } catch (_: Throwable) { active.decrementAndGet() }
     }
-    fun fx(key: String, gen: () -> ShortArray) { if (playAsset("fx/$key.ogg")) return; val s = synchronized(cache) { cache.getOrPut(key, gen) }; pcm(s) }
+    fun fx(key: String, gen: () -> ShortArray) { val v = fxVol(); if (playAsset("fx/$key.ogg", v)) return; val s = synchronized(cache) { cache.getOrPut(key, gen) }; pcm(s, v) }   // v44
 
     // مولّد موجة عام
     fun osc(dur: Double, freq: (Double) -> Double, amp: (Double) -> Double, wave: (Double) -> Double = { sin(it * 2 * PI) }, vol: Double = 0.5): ShortArray {
@@ -2133,13 +2207,16 @@ class Fx(ctx: Context) : View(ctx) {
         val idx = if (Kid.clip() != null) Snd.PRAISE_OK.filter { it != 1 }.pick() else Snd.PRAISE_OK.pick()
         msg = text ?: Kid.praise(pr[idx]); msgT = 0f
         showAv = text == null && Av.on()
-        if (big && text == null) { val un = Stars.add(); msg += " ⭐"; if (un) postDelayed({ Snd.sayAfter("v_unlock"); celebrate("ستيكر جديد! 🎁", false, false) }, 2300) }
+        var un = false
+        if (big && text == null) { un = Stars.add(); msg += " ⭐"; if (un) postDelayed({ celebrate("ستيكر جديد! 🎁", false, false) }, 2300) }   // v44: الكلام بتاعه بقى في الطابور بعد المدح
         for (i in 0 until n) {
             val a = rnd(0f, 6.283f); val v = rnd(250f, 750f) * d / 2.2f
             pts.add(Pt(width / 2f, height * 0.45f, cos(a) * v, sin(a) * v - 300f * d / 2.2f, rnd(0f, 360f), rnd(-200f, 200f), listOf(Sh.HEART, Sh.STAR, Sh.CIRCLE, Sh.FLOWER).pick(), K.bc(K.PALETTE[listOf(0, 2, 4, 6, 7, 8).pick()]), rnd(14f, 30f) * d, rnd(1.6f, 2.4f)))
         }
         if (big) Snd.chime()
-        if (voice && text == null) { val g0 = Snd.vgen; val sc = (context as? MainActivity)?.cur; postDelayed({ if (Snd.vgen == g0 && (context as? MainActivity)?.cur === sc) Snd.praiseN(idx) }, 300) }   // v30: مايتقالش بعد الخروج من اللعبة
+        val sc0 = (context as? MainActivity)?.cur
+        if (voice && text == null) { val g0 = Snd.vgen; val sc = sc0; postDelayed({ if (Snd.vgen == g0 && (context as? MainActivity)?.cur === sc) Snd.queue("praise") { Snd.praiseN(idx) } }, 300) }   // v44: المدح بيستنى اسم الإجابة (مبيقطعوش)
+        if (un) postDelayed({ if ((context as? MainActivity)?.cur === sc0) Snd.queue("v_unlock") { Snd.sayP("v_unlock") } }, 360)   // v44: «ستيكر جديد» بعد المدح + الاسم وقبل السؤال الجاي   // v30: مايتقالش بعد الخروج من اللعبة
         if (!running) { running = true; last = SystemClock.uptimeMillis(); postOnAnimation(tick) }
     }
     private val tick = object : Runnable {
@@ -2335,6 +2412,7 @@ class MainActivity : Activity() {
         scroll?.let { homeScroll = if (resetScroll) 0 else it.scrollY }; if (resetScroll) { homeScroll = 0; resetScroll = false }
         searchBox?.let { try { (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(it.windowToken, 0) } catch (_: Throwable) { } }; searchBox = null
         if (cur != null && cur !is Home && s !== cur) Snd.stopVoice()   // v29: الخروج من لعبة بيوقف كلامها
+        else if (s !== cur) Snd.dropQueue()   // v44: كلام مستني من الشاشة اللي فاتت ميتقالش في الجديدة
         cur?.close(); root.removeAllViews(); scroll = null
         if (s is Home) {
             val sv = android.widget.ScrollView(this); sv.isVerticalScrollBarEnabled = false; sv.overScrollMode = View.OVER_SCROLL_NEVER
@@ -2397,7 +2475,8 @@ class MainActivity : Activity() {
     }
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         if (ev.actionMasked == MotionEvent.ACTION_DOWN) awake()
-        return super.dispatchTouchEvent(ev)
+        Snd.inTouch = true   // v44: الكلام اللي بيطلع من دوسة الطفل بيوقف اللي قبله، وكلام التايمر بيستنى دوره
+        try { return super.dispatchTouchEvent(ev) } finally { Snd.inTouch = false }
     }
     override fun onRequestPermissionsResult(rc: Int, perms: Array<out String>, res: IntArray) {
         super.onRequestPermissionsResult(rc, perms, res)
@@ -5247,7 +5326,7 @@ class Animals(a: MainActivity) : Screen(a) {
                 if (moved) return
                 val list = LIST; val i = rects.indexOfFirst { it.contains(e.x, e.y + sy) }; if (i < 0 || i >= list.size) return
                 bounce[i] = 1f; startAnim(); val an = list[i]; val tg = ++tapGen
-                if (Snd.has("o_" + an.id)) Snd.say("o_" + an.id) else Tts.say(an.ar)
+                if (Snd.has("o_" + an.id)) Snd.say("o_" + an.id) else Snd.tts(an.ar)   /* v44 */
                 later(1100) { if (tg != tapGen) return@later   // v30: دوسة سريعة على حيوان تاني بتلغي صوت الأولاني
                     if (OLD.any { it.first == an.id }) cry(an.id) else if (!Snd.playAsset("fx/" + an.snd + ".ogg") && Snd.has(an.snd)) Snd.say(an.snd) }   // صوت الحيوان: fx/an_<id>.ogg (من A2R-AUDIO2)
             }
@@ -7510,7 +7589,7 @@ abstract class Quiz(a: MainActivity) : Screen(a) {
     override fun layout() {
         val m = topH * 0.12f; bAsk.r.set(topH * 1.25f, m, topH * 1.25f + (topH - 2 * m) * 1.1f, topH - m)
         q.set(dp(12f), topH + dp(8f), W - dp(12f), topH + (H - topH) * qFrac)
-        if (!started) { started = true; if (firstKey.isNotEmpty()) { won = false; round(); layOpts(); vlater(300) { Snd.say(firstKey) }; later(2600) { ask() } } else start() } else layOpts()
+        if (!started) { started = true; if (firstKey.isNotEmpty()) { won = false; round(); layOpts(); vlater(300) { Snd.sayP(firstKey) }; later(2600) { ask() } } else start() } else layOpts()   // v44: المقدمة محمية — السؤال بيستناها تخلص
     }
     fun layOpts() {
         if (W == 0) return
@@ -7539,7 +7618,7 @@ abstract class Quiz(a: MainActivity) : Screen(a) {
         if (isGood(i)) {
             good = i
             won = true; streak++; if (lvKey.isNotEmpty() && streak % 2 == 0) Lv.up(lvKey); hint = false; Snd.ding(); onRight(); invalidate()
-            val nm = nameRight(); if (nm.isNotEmpty()) vlater(420) { Snd.say(nm) }
+            val nm = nameRight(); if (nm.isNotEmpty()) vlater(420) { Snd.queue(nm) { Snd.say(nm, true) } }   // v44: بعد كلمة الصح، مش فوقها
             later(1300) { if (streak % 5 == 0) a.fx.celebrate(null, praiseVoice) else a.fx.celebrate(null, praiseVoice, false) }
             later(3300) { start() }
         } else { shake[i] = 1f; Snd.boop(); missN++; if (missN >= 2) hint = true; startAnim(); later(600) { if (!won) ask() } }   // v30: لو جاوب صح بسرعة السؤال مايتعادش فوق المدح
@@ -10511,7 +10590,7 @@ fun Screen.drawAns(c: Canvas, a: NAns, cx: Float, cy: Float, s: Float, color: In
         else -> label(c, a.txt, cx, cy, min(s * 0.6f, s * 1.45f / max(1f, a.txt.length * 0.62f)), color)
     }
 }
-fun Screen.askQ(q: NQs) { if (q.keys.isEmpty()) Tts.say(q.say) else Snd.chain(q.keys, q.say) }
+fun Screen.askQ(q: NQs) { if (q.keys.isEmpty()) Snd.tts(q.say) else Snd.chain(q.keys, q.say, true) }   // v44: السؤال محمي، وصوت الموبايل ميتكلمش فوق تسجيل
 /** الكارت اللي فوق: السؤال مكتوب (لو فيه) أو صورة الكلمة — لـ ٣-٤ مفيش كتابة خالص (السؤال بالصوت + زرار الودن) */
 fun Screen.drawQBanner(c: Canvas, q: NQs, r: RectF) {
     if (q.show.isEmpty() && q.pic.isEmpty()) return
@@ -10592,13 +10671,21 @@ abstract class NgSkin(a: MainActivity) : Screen(a) {
     open fun nOpts(): Int = when (Lv.band()) { 0 -> if (Lv.t(lvk) < 0.5f) 2 else 3; 1 -> 3 + (Lv.t(lvk) * 1.2f).toInt().coerceAtMost(1); else -> 3 + (Lv.t(lvk) * 1.5f).toInt().coerceAtMost(1) }
     fun needN(): Int = when (Lv.band()) { 0 -> 4; 1 -> 5; else -> 6 + (Lv.t(lvk) * 2f).toInt() }
     var begun = false
+    /** v44: السؤال اتسمع للآخر؟ لحد ما يخلص الخلد/الفاكهة مبيطلعوش والتلج مبيتكسرش والحيطان مبتتحركش */
+    var heard = false; private var hTok = 0
+    fun markHeard() { val t = ++hTok; heard = false; var n = 0
+        fun chk() { if (t != hTok) return; n++; if (!Snd.busy() || n > 110) heard = true else later(90) { chk() } }
+        later(250) { chk() } }
     fun begin() {
         if (begun) return; begun = true
         need = needN(); got = 0; over = false; q = NQ.make(Lv.band(), nOpts(), RND, Lv.t(lvk)); miss = 0; hint = false; onNewQ()
-        later(300) { Snd.say(goKey); vlater(3200) { askQ(q) } }
+        heard = false
+        // v44: المقدمة كانت ٤-٦ ثواني والسؤال كان بيقطعها بعد ٣.٢ ثانية، والخلد كان بيطلع قبل السؤال.
+        // دلوقتي: المقدمة للآخر (مرة واحدة بس في أول اللعبة) ← السؤال ← وبعدين اللعب يبدأ
+        later(300) { Snd.sayP(goKey); askQ(q); markHeard() }
         startAnim()
     }
-    fun newQ(ask: Boolean = true) { pend = false; q = NQ.make(Lv.band(), nOpts(), RND, Lv.t(lvk)); miss = 0; hint = false; onNewQ(); if (ask) vlater(650) { askQ(q) } }
+    fun newQ(ask: Boolean = true) { pend = false; q = NQ.make(Lv.band(), nOpts(), RND, Lv.t(lvk)); miss = 0; hint = false; onNewQ(); if (ask) { heard = false; later(650) { askQ(q); markHeard() } } else heard = true }   // v44: السؤال بيستنى اسم الإجابة/المدح يخلصوا
     abstract fun onNewQ()
     override fun layout() {
         val m = topH * 0.12f; bAsk.r.set(topH * 1.25f, m, topH * 1.25f + (topH - 2 * m) * 1.1f, topH - m)
@@ -10614,12 +10701,12 @@ abstract class NgSkin(a: MainActivity) : Screen(a) {
         got++; plus = 1f; plusX = x; plusY = y; Snd.ding(); hint = false
         if (got >= need) {
             over = true; val k = q.after
-            if (k.isNotEmpty() && Snd.has(k)) vlater(300) { Snd.say(k) }
+            if (k.isNotEmpty() && Snd.has(k)) vlater(300) { Snd.sayP(k) }   // v44: اسم الإجابة محمي — المدح بيستناه
             later(700) { Lv.up(lvk); a.fx.celebrate(null, true, true) }
             later(3600) { need = needN(); got = 0; over = false; newQ() }
         } else {
             val k = q.after
-            if (k.isNotEmpty() && Snd.has(k)) { vlater(250) { Snd.say(k) }; later(1250) { if (!over) newQ() } } else later(700) { if (!over) newQ() }
+            if (k.isNotEmpty() && Snd.has(k)) { vlater(250) { Snd.sayP(k) }; later(1250) { if (!over) newQ() } } else later(700) { if (!over) newQ() }   // v44
         }
     }
     fun wrong() { Snd.boop(); miss++; if (miss >= 2) hint = true; if (miss == 1 || miss % 2 == 0) vlater(450) { askQ(q) } }
@@ -10664,7 +10751,7 @@ class WhackG(a: MainActivity) : NgSkin(a) {
                 else -> if (h.cool > 0f) h.cool -= dt
             }
         }
-        if (over || !begun) return
+        if (over || !begun || !heard) return   // v44: الخلد بيطلع بعد ما السؤال يخلص
         val upN = holes.count { it.st == 1 || it.st == 2 }
         if (upN < maxUp()) {
             val free = holes.filter { it.st == 0 && it.cool <= 0f && it.hit == 0f }
@@ -10759,7 +10846,7 @@ class SliceG(a: MainActivity) : NgSkin(a) {
         }
         val di = drops.iterator(); while (di.hasNext()) { val d = di.next(); d.vy += g * 1.2f * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt; if (d.life <= 0f) di.remove() }
         val now = SystemClock.uptimeMillis(); while (trailT.isNotEmpty() && now - trailT[0] > 180L) { trailT.removeAt(0); trail.removeAt(0) }
-        if (over || !begun) return
+        if (over || !begun || !heard) return   // v44: الفاكهة بتطلع بعد ما السؤال يخلص
         spawnT -= dt
         val live = fs.count { !it.cut && it.poof == 0f }
         if (spawnT <= 0f && live < (if (Lv.band() == 0) 2 else 3)) {
@@ -10898,7 +10985,7 @@ class IceG(a: MainActivity) : NgSkin(a) {
         drawHud(c)
     }
     override fun touch(e: MotionEvent) {
-        if (e.actionMasked != MotionEvent.ACTION_DOWN || over) return
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || over || !heard) return   // v44: التلج بيتكسر بعد ما السؤال يخلص
         if (pans.any { it.ct > 0f }) return
         val pn = pans.firstOrNull { it.r.contains(e.x, e.y) } ?: return
         if (pn.broken) return
@@ -10940,7 +11027,7 @@ class FlyG(a: MainActivity) : NgSkin(a) {
         val bx = W * 0.26f; val sp0 = if (over) speed() * 1.6f else speed()
         val moving = follow || started
         for (g in gates) {
-            if (moving) g.x -= sp0 * dt
+            if (moving && (heard || over)) g.x -= sp0 * dt   // v44: الحيطان بتتحرك بعد ما السؤال يخلص
             if (g.ct > 0f) g.ct = max(0f, g.ct - dt)
         }
         gates.removeAll { it.x + ww() < -W * 0.2f }
@@ -10952,7 +11039,7 @@ class FlyG(a: MainActivity) : NgSkin(a) {
             else {
                 // مفيش موت: الحيطة بترجع لورا والعصفورة بتتزق بالراحة
                 g.x = bx + r + ww() / 2 + dp(70f) + (if (follow) dp(30f) else 0f); bump = 1f; vy = -dp(120f)
-                if (inGap >= 0) { g.closed = inGap; g.ct = 1.2f; Snd.boop(); miss++; if (miss >= 2) hint = true; val rq = miss % 2 == 0; vlater(300) { Snd.say("fl_no"); if (rq) vlater(1900) { askQ(q) } }   /* v35: السؤال كان بيتلغي لأن fl_no بيغيّر vgen */ } else Snd.tap(500.0)
+                if (inGap >= 0) { g.closed = inGap; g.ct = 1.2f; Snd.boop(); miss++; if (miss >= 2) hint = true; val rq = miss % 2 == 0; vlater(300) { Snd.sayP("fl_no"); if (rq) askQ(q) }   /* v44: السؤال في الطابور بعد fl_no، مبيقطعهاش */   /* v35: السؤال كان بيتلغي لأن fl_no بيغيّر vgen */ } else Snd.tap(500.0)
             }
         }
     }
