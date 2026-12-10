@@ -2626,6 +2626,10 @@ class Home(a: MainActivity) : Screen(a) {
         "t_clock",
         "t_whack", "t_slice", "t_ice", "t_fly", "t_avatar", "t_keymaze", "t_detective",   // v35
     )
+    // v39: آخر دفعة ألعاب انضافت — بتظهر الأول جوه كل بيت (وفي «جديد» والبحث) بترتيب إضافتها، وبعدها الباقي بالترتيب القديم.
+    // مش مربوطة بعلامة «جديد». في كل إصدار جديد: استبدل القايمة دي بالألعاب اللي اتضافت فيه.
+    val LATEST_KEYS = listOf("t_whack", "t_slice", "t_ice", "t_fly", "t_keymaze", "t_detective", "t_quizshow", "t_daily", "t_avatar")
+    fun latestRank(k: String): Int { val i = LATEST_KEYS.indexOf(k); return if (i < 0) 1000 else i }
     val STORY_KEYS = setOf("t_stories", "t_qstories", "t_pstories", "t_mstories")
     val ORD: Map<String, Int> by lazy { (EDU_ORDER.asList() + FUN_ORDER.asList()).withIndex().associate { it.value to it.index } }
     // v26: مفيش عناوين أقسام، والشبكة كلها ترتيب واحد: تعليمي الأول (الأسهل قبل الأصعب، و٥ سنين قبل الأكبر)،
@@ -2633,7 +2637,7 @@ class Home(a: MainActivity) : Screen(a) {
     fun grpOf(k: String) = if (STORY_KEYS.contains(k)) 3 else if (k == "t_stars") 2 else if (isEdu(k)) 0 else 1
     fun order() {
         val all = shownList()
-        shown = all.sortedWith(compareBy({ grpOf(it.key) }, { it.minAge }, { ORD[it.key] ?: 5000 }))
+        shown = all.sortedWith(compareBy({ latestRank(it.key) }, { grpOf(it.key) }, { it.minAge }, { ORD[it.key] ?: 5000 }))   // v39: آخر ألعاب انضافت الأول
         eduN = shown.count { isEdu(it.key) }
     }
     fun drawHouse(c: Canvas, r: RectF, hs: House, down: Boolean) {
