@@ -726,6 +726,7 @@ object Ico {
             "t_abcpop" -> { q.ci(50f, 38f, 27f, col); q.tx("أ", 50f, 38f, 34f, ac); q.ln(50f, 65f, 50f, 90f, 5f, ink) }
             "t_numgap" -> { q.rr(8f, 34f, 32f, 66f, 6f, col); q.rr(38f, 34f, 62f, 66f, 6f, ac); q.rr(68f, 34f, 92f, 66f, 6f, col)
                 q.tx("؟", 50f, 50f, 26f, ink) }
+            "t_whack", "t_slice", "t_ice", "t_fly", "t_keymaze", "t_quizshow", "t_detective", "t_daily", "t_avatar" -> NgIco.glyph(q, k, col, ac, ink)   // v35
             else -> { q.ci(50f, 50f, 26f, col) }
         }
     }
@@ -767,7 +768,7 @@ class RaceGame(a: MainActivity) : Quiz(a) {
     override fun round() { n = 2; val l = (1..9).shuffled(RND).take(2); num[0] = l[0]; num[1] = l[1]; good = if (num[0] > num[1]) 0 else 1 }
     override fun ask() { Snd.say("q_big") }
     override fun drawQ(c: Canvas, r: RectF) {
-        label(c, "مين الأكبر؟", r.centerX(), r.centerY(), r.height() * 0.4f, K.PURPLE_D)
+        label(c, "فين الكبير؟", r.centerX(), r.centerY(), r.height() * 0.4f, K.PURPLE_D)
         sp.color = K.GOLD; sp.strokeWidth = dp(6f)
         c.drawLine(r.left + dp(10f), r.bottom - dp(12f), r.right - dp(10f), r.bottom - dp(12f), sp)
     }
@@ -943,7 +944,7 @@ class DownGame(a: MainActivity) : Quiz(a) {
         while (set.size < 3) { val v = 1 + rndi(9); if (!set.contains(v)) set.add(v) }
         val l = set.shuffled(RND); for (i in 0 until 3) num[i] = l[i]; good = num.indexOf(right)
     }
-    override fun ask() { Snd.say("q_next") }
+    override fun ask() { Snd.chain(listOf("nn_before", "n$from"), "إيه الرقم اللي قبل $from؟") }   /* v35: «q_next» كان بيسأل عن اللي بعده والإجابة اللي قبله */
     override fun drawQ(c: Canvas, r: RectF) {
         val s = r.height() * 0.5f
         p.style = Paint.Style.FILL; p.color = K.TEAL
@@ -2068,6 +2069,7 @@ class Fx(ctx: Context) : View(ctx) {
     class Pt(var x: Float, var y: Float, var vx: Float, var vy: Float, var rot: Float, val vr: Float, val k: Int, val color: Int, val s: Float, var life: Float)
     private val pts = ArrayList<Pt>()
     private var msg = ""; private var msgT = 0f
+    private var showAv = false   // v35: شكل الطفل فوق كلمة المدح
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
     private val tp = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
     private var last = 0L
@@ -2083,6 +2085,7 @@ class Fx(ctx: Context) : View(ctx) {
         // v30: نفس رقم المدح للكلام والكتابة. لو فيه اسم متسجّل: مش بنختار «شاطرة يا حبيبتي» (تسجيلها فيه «يا حبيبتي» فهيبقى «يا» مرتين)
         val idx = if (Kid.clip() != null) Snd.PRAISE_OK.filter { it != 1 }.pick() else Snd.PRAISE_OK.pick()
         msg = text ?: Kid.praise(pr[idx]); msgT = 0f
+        showAv = text == null && Av.on()
         if (big && text == null) { val un = Stars.add(); msg += " ⭐"; if (un) postDelayed({ Snd.sayAfter("v_unlock"); celebrate("ستيكر جديد! 🎁", false, false) }, 2300) }
         for (i in 0 until n) {
             val a = rnd(0f, 6.283f); val v = rnd(250f, 750f) * d / 2.2f
@@ -2109,6 +2112,7 @@ class Fx(ctx: Context) : View(ctx) {
             val s = if (msgT < 0.3f) 0.5f + msgT / 0.3f * 0.7f else if (msgT < 0.45f) 1.2f - (msgT - 0.3f) / 0.15f * 0.2f else 1f
             val al = if (msgT > 1.4f) ((1.8f - msgT) / 0.4f).coerceIn(0f, 1f) else 1f
             c.save(); c.scale(s, s, width / 2f, height * 0.42f)
+            if (showAv) { val az = min(width, height) * 0.2f; Av.draw(c, width / 2f, height * 0.42f - az * 1.05f, az) }
             tp.textSize = min(width / max(4f, msg.length * 0.62f), resources.displayMetrics.density * 52f)
             tp.style = Paint.Style.STROKE; tp.strokeWidth = tp.textSize * 0.16f; tp.color = K.WHITE; tp.alpha = (al * 255).toInt(); c.drawText(msg, width / 2f, height * 0.42f, tp)
             tp.style = Paint.Style.FILL; tp.color = K.bc(K.PINK); tp.alpha = (al * 255).toInt(); c.drawText(msg, width / 2f, height * 0.42f, tp)
@@ -2395,7 +2399,7 @@ class MainActivity : Activity() {
 
 // ====================== الشاشة الرئيسية ======================
 // الألعاب التعليمية الأول، وبعدهم قسم الحركة واللعب
-val EDU_KEYS = setOf("t_color", "t_cbn", "t_letters", "t_traceen", "t_tracenum", "t_letters_twin", "t_abcpop", "t_count", "t_oddeven", "t_numgap", "t_countdown", "t_sort", "t_lp", "t_sum", "t_sub", "t_shapes", "t_mixlab", "t_english", "t_bigsmall", "t_first", "t_forms", "t_fruitcol", "t_mix", "t_more", "t_bigger", "t_numorder", "t_sound", "t_lettergap", "t_wordpic", "t_colshapes", "t_ennum", "t_enabc", "t_nextnum", "t_lorder", "t_mult", "t_math20", "t_spell")
+val EDU_KEYS = setOf("t_color", "t_cbn", "t_letters", "t_traceen", "t_tracenum", "t_letters_twin", "t_abcpop", "t_count", "t_oddeven", "t_numgap", "t_countdown", "t_sort", "t_lp", "t_sum", "t_sub", "t_shapes", "t_mixlab", "t_english", "t_bigsmall", "t_first", "t_forms", "t_fruitcol", "t_mix", "t_more", "t_bigger", "t_numorder", "t_sound", "t_lettergap", "t_wordpic", "t_colshapes", "t_ennum", "t_enabc", "t_nextnum", "t_lorder", "t_mult", "t_math20", "t_spell", "t_quizshow", "t_daily")   // v35
 fun isEdu(k: String) = EDU_KEYS.contains(k)
 
 class Home(a: MainActivity) : Screen(a) {
@@ -2510,12 +2514,22 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("جدول الضرب", "t_mult", "", 0xFF7E5CE0.toInt(), minAge = 2) { MultQ(it) },
         Tile("حساب لحد 20", "t_math20", "", 0xFFE0702E.toInt(), minAge = 2) { Math20Q(it) },
         Tile("الكلمة الصح", "t_spell", "", 0xFF4DD6B0.toInt(), minAge = 2) { SpellQ(it) },
+        // v35: سؤال واحد بأشكال لعب كتير (كل الأعمار) + ألعاب ٧-٨ + شكلي
+        Tile("اضربي الخلد", "t_whack", "", 0xFF8D6E63.toInt(), bname = "اضرب الخلد") { WhackG(it) },
+        Tile("قطّعي الفاكهة", "t_slice", "", 0xFFFF7043.toInt(), bname = "قطّع الفاكهة") { SliceG(it) },
+        Tile("اكسري التلج", "t_ice", "", 0xFF4FC3F7.toInt(), bname = "اكسر التلج") { IceG(it) },
+        Tile("العصفورة الطايرة", "t_fly", "", 0xFF66BB6A.toInt()) { FlyG(it) },
+        Tile("المتاهة بالمفاتيح", "t_keymaze", "", 0xFFB5835A.toInt(), minAge = 2) { KeyMazeG(it) },
+        Tile("جاوبي واكسبي", "t_quizshow", "", 0xFF5E35B1.toInt(), bname = "جاوب واكسب", minAge = 2) { QuizShowG(it) },
+        Tile("المحققة الصغيرة", "t_detective", "", 0xFFE0A030.toInt(), bname = "المحقق الصغير", minAge = 2) { DetectiveG(it) },
+        Tile("تحدي النهارده", "t_daily", "", 0xFF26A69A.toInt(), minAge = 2) { DailyG(it) },
+        Tile("شكلي", "t_avatar", "", 0xFFFF8AD8.toInt()) { AvatarScreen(it) },
         Tile("نجومي", "t_stars", "⭐", 0xFFFFC83D.toInt()) { StarsScreen(it) }
     )
     fun allShown(): List<Tile> = if (G.age >= 3) tiles else tiles.filter { !(it.girlOnly && !G.girl) && G.age >= it.minAge }
     // v28: ٥ بيوت (أقسام) في الرئيسية. جوه كل بيت نفس الترتيب القديم
     class House(val name: String, val key: String, val icon: String, val color: Int)
-    val ART_KEYS = setOf("t_board", "t_color", "t_cbn", "t_gallery", "t_doll", "t_cake", "t_nails", "t_house", "t_garden", "t_creature")
+    val ART_KEYS = setOf("t_board", "t_color", "t_cbn", "t_gallery", "t_doll", "t_cake", "t_nails", "t_house", "t_garden", "t_creature", "t_avatar")
     val HOUSES = arrayOf(
         House("رسم وتلوين", "h_art", "t_color", 0xFFFF6FB5.toInt()),
         House("ألعاب", "h_games", "t_puzzle", 0xFF3D8BFF.toInt()),
@@ -2538,7 +2552,9 @@ class Home(a: MainActivity) : Screen(a) {
     val EN_ALIAS = mapOf("t_xo" to "xo x-o tictactoe tic tac toe اكساو", "t_ludo" to "ludo", "t_domino" to "domino dominoes", "t_piano" to "piano music",
         "t_board" to "board draw drawing", "t_color" to "color colour coloring paint", "t_puzzle" to "puzzle", "t_balloons" to "balloon balloons", "t_bubbles" to "bubble bubbles",
         "t_memory" to "memory match cards", "t_animals" to "animals animal zoo", "t_letters" to "letters abc arabic", "t_traceen" to "english letters abc", "t_tracenum" to "numbers 123",
-        "t_stars" to "stars", "t_stories" to "stories story", "t_cake" to "cake", "t_doll" to "doll dress", "t_snowman" to "snowman snow", "t_garden" to "garden flowers")
+        "t_stars" to "stars", "t_stories" to "stories story", "t_cake" to "cake", "t_doll" to "doll dress", "t_snowman" to "snowman snow", "t_garden" to "garden flowers",
+        "t_whack" to "whack mole خلد", "t_slice" to "fruit slice ninja فاكهه", "t_ice" to "ice break تلج", "t_fly" to "flappy bird fly عصفوره", "t_keymaze" to "key maze door مفتاح متاهه",
+        "t_quizshow" to "quiz show millionaire مسابقه", "t_detective" to "detective puzzle logic لغز", "t_daily" to "daily challenge today تحدي", "t_avatar" to "avatar me character شكل")
     fun searchHits(all: List<Tile>): List<Tile> {
         val q = norm(a.searchQ); if (q.isEmpty()) return emptyList()
         return all.filter { t -> norm(t.name).contains(q) || (t.bname.isNotEmpty() && norm(t.bname).contains(q)) || norm(t.key.removePrefix("t_")).contains(q) || norm(EN_ALIAS[t.key] ?: "").contains(q) }
@@ -2551,6 +2567,7 @@ class Home(a: MainActivity) : Screen(a) {
     fun cols(w: Int): Int { val wd = w / dn; return if (wd < 600f) 2 else (wd / 220f).toInt().coerceIn(3, 5) }
     var shown: List<Tile> = tiles
     var eduN = 0; val hdrs = ArrayList<Pair<String, RectF>>()
+    val avR = RectF()   // v35: شكلي في الرئيسية
     val lockR = RectF(); val starR = RectF(); val searchR = RectF(); var holdT = -1f; var lockHint = 0f
     val rects = ArrayList<RectF>()
     var headH = 0f
@@ -2592,7 +2609,7 @@ class Home(a: MainActivity) : Screen(a) {
         "t_enabc", "t_ennum", "t_english", "t_abcpop", "t_count", "t_numorder",
         "t_more", "t_bigsmall", "t_bigger", "t_oddeven", "t_nextnum", "t_numgap",
         "t_countdown", "t_sum", "t_sub", "t_wordpic", "t_spell",
-        "t_math20", "t_mult",
+        "t_math20", "t_mult", "t_quizshow", "t_daily",   // v35
     )
     val FUN_ORDER = arrayOf(
         "t_bubbles", "t_balloons", "t_piano", "t_gallery", "t_board", "t_animals",
@@ -2607,6 +2624,7 @@ class Home(a: MainActivity) : Screen(a) {
         "t_fruitcatch", "t_maze", "t_slide", "t_ludo", "t_domino", "t_fourrow",
         "t_football", "t_bowl", "t_golf", "t_race", "t_pipes", "t_clinic", "t_mech",   // v30: الميكانيكي جنب العيادة في «ألعاب»
         "t_clock",
+        "t_whack", "t_slice", "t_ice", "t_fly", "t_avatar", "t_keymaze", "t_detective",   // v35
     )
     val STORY_KEYS = setOf("t_stories", "t_qstories", "t_pstories", "t_mstories")
     val ORD: Map<String, Int> by lazy { (EDU_ORDER.asList() + FUN_ORDER.asList()).withIndex().associate { it.value to it.index } }
@@ -2645,6 +2663,11 @@ class Home(a: MainActivity) : Screen(a) {
         val pill = min(headH * 0.34f, dp(46f)); starR.set(W - dp(10f) - pill * 2.4f, dp(10f), W - dp(10f), dp(10f) + pill)
         box(c, starR, K.WHITE); Sh.draw(c, Sh.STAR, RectF(starR.right - pill * 0.95f, starR.top + pill * 0.12f, starR.right - pill * 0.15f, starR.bottom - pill * 0.12f), K.GOLD)
         label(c, arNum(Stars.count()), starR.left + (starR.width() - pill) / 2f, starR.centerY(), pill * 0.5f, K.PURPLE_D)
+        run {   // v35: شكلي تحت عدّاد النجوم (دوسة تفتح «شكلي»)
+            val sz = min(pill * 1.5f, headH - starR.bottom - dp(6f))
+            if (sz >= dp(34f)) { avR.set(starR.right - sz, starR.bottom + dp(4f), starR.right, starR.bottom + dp(4f) + sz); p.color = 0x66FFFFFF; c.drawCircle(avR.centerX(), avR.centerY(), sz / 2f, p)
+                c.save(); val cp = Path(); cp.addCircle(avR.centerX(), avR.centerY(), sz / 2f, Path.Direction.CW); c.clipPath(cp); Av.draw(c, avR.centerX(), avR.centerY() + sz * 0.1f, sz * 0.95f); c.restore() } else avR.setEmpty()
+        }
         lockR.set(dp(10f), dp(10f), dp(10f) + pill * 1.15f, dp(10f) + pill)
         box(c, lockR, 0x66FFFFFF.toInt())
         run {
@@ -2670,7 +2693,7 @@ class Home(a: MainActivity) : Screen(a) {
             box(c, r, K.PURPLE, downI == -2)
             val q = min(r.width(), r.height()) * 0.3f; Ic.draw(c, "home", RectF(r.centerX() - q, r.centerY() - q, r.centerX() + q, r.centerY() + q), K.WHITE)
             val hs = HOUSES[sec.coerceIn(0, HOUSES.size - 1)]
-            if (sec != 6) label(c, hs.name, (W - dp(100f)) / 2f + dp(10f), backR.centerY(), dp(26f), if (darkNow) 0xFFE9E1FF.toInt() else K.PURPLE_D)
+            if (sec != 6) { val half = abs(backR.centerX() - W / 2f) - backR.width() / 2f - dp(10f); val mp = Paint(p); mp.textSize = dp(26f); val tw = mp.measureText(hs.name); val sz = if (tw > 0f && half > 0f && tw > 2f * half) dp(26f) * (2f * half / tw) else dp(26f); label(c, hs.name, W / 2f, backR.centerY(), sz, if (darkNow) 0xFFE9E1FF.toInt() else K.PURPLE_D) }   // v35: اسم القسم في نص الشاشة
         }
         for (i in shown.indices) {
             val t = shown[i]; val r = rects[i]
@@ -2766,6 +2789,7 @@ class Home(a: MainActivity) : Screen(a) {
         if (e.actionMasked == MotionEvent.ACTION_UP && lockR.contains(e.x, e.y) && none) { Snd.click(); a.show(SettingsScreen(a)); return }
         if (e.actionMasked == MotionEvent.ACTION_UP && searchR.contains(e.x, e.y) && none) { Snd.click(); if (sec != 6) { a.searchQ = ""; a.homeSec = 6; a.resetScroll = true; a.goHome() } else a.searchBox?.let { it.requestFocus(); try { (a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(it, 0) } catch (_: Throwable) { } }; return }
         if (e.actionMasked == MotionEvent.ACTION_UP && starR.contains(e.x, e.y) && none) { Snd.click(); Snd.say("t_stars"); a.openTile { StarsScreen(a) }; return }
+        if (e.actionMasked == MotionEvent.ACTION_UP && avR.contains(e.x, e.y) && none) { Snd.click(); Snd.say("t_avatar"); a.openTile { AvatarScreen(a) }; return }   // v35
         val list = if (sec < 0) hRects else rects
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> { downI = if (sec >= 0 && backR.contains(e.x, e.y)) -2 else list.indexOfFirst { it.contains(e.x, e.y) }; dx = e.x; dy = e.y; invalidate() }
@@ -2827,7 +2851,8 @@ class OddEvenQ(a: MainActivity) : Quiz(a) {
         if (i == 0) { p.color = 0xFFFF8A3D.toInt(); c.drawCircle(r.centerX(), r.top + r.height() * 0.3f, r.width() * 0.055f, p) }
         label(c, if (i == 0) "فردي" else "زوجي", r.centerX(), r.top + r.height() * 0.72f, r.height() * 0.2f, K.PURPLE_D)
     }
-    override fun onRight() { Lv.won(this, "oddeven", "برافو"); invalidate() }
+    override val lvKey = "oddeven"   /* v35: المستوى كل إجابتين صح (زي باقي الأسئلة) بدل كل إجابة + احتفالين ورا بعض */
+    override fun onRight() { invalidate() }
     override fun paint(c: Canvas) { super.paint(c); levelPips(c, Lv.max(), Lv.get("oddeven"), topH + dp(20f)) }
 }
 
@@ -3189,7 +3214,7 @@ class Pipes(a: MainActivity) : Screen(a) {
         val mid = rowsN / 2
         mask[mid * cols] = mask[mid * cols] or (1 shl 3)
         mask[mid * cols + cols - 1] = mask[mid * cols + cols - 1] or (1 shl 1)
-        for (i in 0 until n) rot[i] = rndi(4)
+        var tries = 0; do { for (i in 0 until n) rot[i] = rndi(4); tries++ } while (connects() && tries < 30)   /* v35: الجولة متبدأش متحلولة */
         solved = false; layout(); invalidate()
     }
     fun connects(): Boolean {
@@ -3513,7 +3538,7 @@ class Bowling(a: MainActivity) : Screen(a) {
     }
     override fun touch(e: MotionEvent) {
         when (e.actionMasked) {
-            MotionEvent.ACTION_DOWN -> { if (!flying && hypot(e.x - bx, e.y - by) < ballR * 4f) { sx = e.x; sy = e.y; ex = e.x; ey = e.y; aim = true } }
+            MotionEvent.ACTION_DOWN -> { if (!flying && pins.any { !it.down } && hypot(e.x - bx, e.y - by) < ballR * 4f) {   /* v35: بعد ما كلهم وقعوا مفيش رمية تانية (كانت بتدي مستوى زيادة) */ sx = e.x; sy = e.y; ex = e.x; ey = e.y; aim = true } }
             MotionEvent.ACTION_MOVE -> if (aim) { ex = e.x; ey = e.y; invalidate() }
             MotionEvent.ACTION_UP -> if (aim) {
                 aim = false
@@ -4111,7 +4136,7 @@ class ColorBook(a: MainActivity, val page: Int, val cbn: Boolean) : Screen(a) {
         if (!cbn) for (cc in K.PALETTE) colorBtns.add(Btn(bSwatch(cc)) { color = cc; refresh() })
         btns.addAll(colorBtns)
         // v30: لو الصفحة ماتجهزتش (ذاكرة مش كفاية أو الصورة ناقصة) بيرجع بهدوء بدل ما التطبيق يقفل أو يفضل ⏳ على طول
-        Thread { val ok = try { prepare() } catch (_: Throwable) { false }; if (!ok) post { if (alive && a.cur === this) { a.fx.celebrate("الصفحة دي مش جاهزة، اختار صفحة تانية", false, false); a.goHome() } } }.start()
+        Thread { val ok = try { prepare() } catch (_: Throwable) { false }; if (!ok) post { if (alive && a.cur === this) { a.fx.celebrate(G.t("الصفحة دي مش جاهزة، اختاري صفحة تانية", "الصفحة دي مش جاهزة، اختار صفحة تانية"), false, false)   /* v35: نص البنت/الولد */; a.goHome() } } }.start()
         refresh()
     }
     fun drawBucket(c: Canvas, r: RectF) {
@@ -4170,10 +4195,10 @@ class ColorBook(a: MainActivity, val page: Int, val cbn: Boolean) : Screen(a) {
             regions.add(Region(r.id, 1 + rng.nextInt(nColors), bx.toFloat(), by.toFloat(), (best * 1.3f).coerceIn(14f, 46f), false))
         }
         // تأكد إن كل رقم مستخدم
-        for (n in 1..min(nColors, regions.size)) if (regions.none { it.num == n }) regions[n - 1].num = n
+        val nUse = max(1, min(nColors, regions.size)); val ord = regions.indices.shuffled(rng); for ((j, ri) in ord.withIndex()) regions[ri].num = if (j < nUse) j + 1 else 1 + rng.nextInt(nUse)   /* v35: كل رقم ليه منطقة واحدة على الأقل ومفيش رقم بيتسرق */
         val sets = arrayOf(intArrayOf(0xFFFF6FB5.toInt(), 0xFFFFD43B.toInt(), 0xFF8E5CFF.toInt(), 0xFF7BD148.toInt(), 0xFF3D8BFF.toInt(), 0xFFFF8A3D.toInt()),
             intArrayOf(0xFFFF3B5C.toInt(), 0xFF2EC4B6.toInt(), 0xFFFFB3D9.toInt(), 0xFFFFD43B.toInt(), 0xFFA66CFF.toInt(), 0xFF8B5A2B.toInt()))
-        cbnColors = sets[page % 2].copyOf(nColors)
+        cbnColors = sets[page % 2].copyOf(nUse)   /* v35: عدد الأزرار = عدد الأرقام المستخدمة فعلًا */
     }
     fun setupNums() {
         for (i in cbnColors.indices) { val cc = cbnColors[i]; val n = i + 1
@@ -4977,7 +5002,7 @@ class Memory(a: MainActivity) : Screen(a) {
         else {
             first = null
             if (f0.k == cd.k) { f0.done = true; cd.done = true; later(350) { Snd.ding(); Snd.say("o_" + cd.k) }
-                if (cards.all { it.done }) later(1400) { a.fx.celebrate(); later(2600) { if (level < min(MAXL, LEVELS.size - 1)) level++; deal() } } }
+                if (cards.all { it.done }) { val lv0 = level; later(1400) { a.fx.celebrate(); later(2600) { if (level == lv0) { if (level < min(MAXL, LEVELS.size - 1)) level++; deal() } } } } }   /* v35: لو اختارت مستوى في النص منغيروش */
             else { lock = true; later(900) { f0.open = false; cd.open = false; lock = false; startAnim() } }
         }
     }
@@ -6411,7 +6436,7 @@ class Count(a: MainActivity) : Screen(a) {
     }
     fun pick(i: Int) {
         if (won) return
-        if (choice[i] == n) { won = true; Snd.say("n$n"); level++; Lv.up("count"); later(700) { a.fx.celebrate(); later(2300) { deal() } } }
+        if (choice[i] == n) { won = true; Snd.say("n$n"); level++; Lv.up("count"); later(1200) {   /* v35: الرقم يخلص قبل المديح */ a.fx.celebrate(); later(2300) { deal() } } }
         else { shake[i] = 1f; Snd.boop(); startAnim() }
     }
 }
@@ -6554,7 +6579,7 @@ class English(a: MainActivity) : Screen(a) {
     fun sayIt() {
         Snd.say(if (nums) "en_n${idx + 1}" else "en_" + ('a' + idx)); bounce = 1f; startAnim()
         val i0 = idx
-        later(1500) { if (idx == i0) Snd.say(if (nums) "enm_n${idx + 1}" else "enm_" + ('a' + idx)) }
+        vlater(1500) { if (idx == i0) Snd.say(if (nums) "enm_n${idx + 1}" else "enm_" + ('a' + idx)) }   /* v35: vlater بيتلغي لو اتقال حاجة جديدة */
     }
     fun show() { Snd.swoosh(); seen.add(idx); invalidate(); later(250) { sayIt() }; if (seen.size == size()) { seen.clear(); later(1800) { a.fx.celebrate() } } }
     override fun layout() {
@@ -6753,7 +6778,7 @@ class JobsTransport(a: MainActivity) : Screen(a) {
         if (e.actionMasked != MotionEvent.ACTION_DOWN) return
         if (big >= 0) { big = -1; invalidate(); return }
         val i = rects.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
-        big = i; bigT = 0f; startAnim(); val k = keys()[i]; sound(k); vlater(1100) { Snd.say((if (tab == 0) "j_" else "tr_") + k) }
+        big = i; bigT = 0f; startAnim(); val k = keys()[i]; sound(k); val pre = if (tab == 0) "j_" else "tr_"; vlater(1100) { if (big == i) Snd.say(pre + k) }   /* v35: التاب بيتاخد وقت الدوسة */
         seen.add(i); if (seen.size == keys().size) { seen.clear(); later(3500) { a.fx.celebrate() } }
     }
     // أصوات مولّدة بالكود (مفيش ملفات)
@@ -7664,7 +7689,8 @@ object Fresh {
         "t_mixlab", "t_abcpop", "t_numgap",
         "t_daynight", "t_float", "t_moms", "t_feed", "t_shop", "t_seesaw", "t_blocks", "t_cups",
         "t_traceen", "t_tracenum", "t_letters_twin", "t_dots", "t_rhythm", "t_wash", "t_grow", "t_snowman",
-        "t_parking", "t_copy", "t_homes", "t_seek", "t_hiding", "t_lights", "t_weather", "t_odd", "t_shadow", "t_missing", "t_mix", "t_more", "t_bigger", "t_maze", "t_slide", "t_numorder", "t_sound", "t_mech", "t_clinic", "t_juice", "t_lettergap", "t_wordpic", "t_colshapes", "t_ennum", "t_enabc", "t_sort2", "t_dir", "t_nextnum", "t_lorder", "t_mult", "t_math20", "t_spell")
+        "t_parking", "t_copy", "t_homes", "t_seek", "t_hiding", "t_lights", "t_weather", "t_odd", "t_shadow", "t_missing", "t_mix", "t_more", "t_bigger", "t_maze", "t_slide", "t_numorder", "t_sound", "t_mech", "t_clinic", "t_juice", "t_lettergap", "t_wordpic", "t_colshapes", "t_ennum", "t_enabc", "t_sort2", "t_dir", "t_nextnum", "t_lorder", "t_mult", "t_math20", "t_spell",
+        "t_whack", "t_slice", "t_ice", "t_fly", "t_keymaze", "t_quizshow", "t_detective", "t_daily", "t_avatar")   // v35
     fun opens(k: String): Int = Stars.sp?.getInt("nw_" + k, 0) ?: 0
     fun isNew(k: String): Boolean = KEYS.contains(k) && opens(k) < 2
     fun entered(k: String) {
@@ -8480,8 +8506,13 @@ class StarsScreen(a: MainActivity) : Screen(a) {
     override val title = "نجومي"
     override val titleKey = "t_stars"
     val rects = ArrayList<RectF>(); val head = RectF(); var t = 0f
+    // v35: زرار شهادة التقدير (بتتفتح مع كل حد ستيكرات)
+    val bCert = Btn({ c, r, b -> box(c, r, if (Cert.level() > 0) K.GOLD else 0xFFBDBDBD.toInt(), b.sel); label(c, "📜 شهادتي", r.centerX(), r.centerY(), min(r.height() * 0.36f, r.width() / 5.5f)); if (Cert.fresh()) { p.color = 0xFFE84A5F.toInt(); c.drawCircle(r.right - dp(5f), r.top + dp(5f), dp(7f), p) } }) {
+        if (Cert.level() > 0) { a.show(CertScreen(a)); Snd.say("t_cert") }   /* v35: show() كان بيوقف الصوت */ else { Snd.boop(); Snd.say("cert_need") } }
+    init { btns.add(bCert); if (Cert.fresh()) vlater(1300) { Snd.say("cert_new") } }
     init { startAnim() }
     override fun layout() {
+        run { val m = topH * 0.14f; bCert.r.set(speak.r.right + dp(8f), m, speak.r.right + dp(8f) + (topH - 2 * m) * 2.3f, topH - m) }
         head.set(dp(12f), topH + dp(8f), W - dp(12f), topH + (H - topH) * 0.24f)
         val cols = 4; val g = dp(10f); val top = head.bottom + g; val rowsN = 3
         val tw = min((W - g * (cols + 1)) / cols, (H - top - g * (rowsN + 1)) / rowsN * 0.98f); val l = (W - (tw * cols + g * (cols - 1))) / 2
@@ -9033,6 +9064,7 @@ object Tts {
     /** نصوص المفاتيح الجديدة (لو مفيش تسجيل للمفتاح، Snd.say بيقولها بصوت الموبايل) */
     val KEYS = HashMap<String, () -> String>()
     init {
+        NV.reg(KEYS)   // v35: الجمل الجديدة (صوت الموبايل لحد ما تتسجل)
         KEYS["t_where"] = { "بيطير ولا بيعوم؟" }; KEYS["t_fruitcol"] = { "ألوان الفاكهة" }; KEYS["t_pos"] = { "فوق وتحت" }
         KEYS["t_dir"] = { "يمين وشمال" }; KEYS["t_nextnum"] = { "الرقم اللي بعده" }; KEYS["t_lorder"] = { "ترتيب الحروف" }
         KEYS["t_mult"] = { "جدول الضرب" }; KEYS["t_math20"] = { "حساب لحد عشرين" }; KEYS["t_spell"] = { "الكلمة الصح" }
@@ -9468,7 +9500,7 @@ class AbcPop(a: MainActivity) : Screen(a) {
         nextI = 0; done = false
         for (i in shake.indices) shake[i] = 0f
         layout(); invalidate()
-        vlater(400) { Snd.say("ab_q") }
+        vlater(400) { Snd.sayAfter("ab_q") }   /* v35: مايقطعش المدح + الاسم */
     }
     override fun layout() {
         if (W == 0) return
@@ -9806,7 +9838,7 @@ class ShopG(a: MainActivity) : Screen(a) {
         price = 2 + rndi(4)          // من ٢ لـ ٥
         paid = 0; won = false; shake = 0f
         layout(); invalidate()
-        vlater(400) { Snd.say("sh_q") }
+        vlater(400) { Snd.sayAfter("sh_q") }   /* v35: مايقطعش المدح + الاسم */
     }
     override fun layout() {
         if (W == 0) return
@@ -9959,7 +9991,7 @@ class CupsG(a: MainActivity) : Screen(a) {
         star = rndi(3)
         phase = 0; t = 0f; stepI = 0; flash = 0f; pickI = -1
         layout(); invalidate()
-        vlater(400) { Snd.say("cp_q") }
+        vlater(400) { Snd.sayAfter("cp_q") }   /* v35: مايقطعش المدح + الاسم */
         later(2200) { phase = 1; t = 0f; invalidate(); startAnim() }   // v30: من غير startAnim الكوبايات مكانتش بتتلخبط واللعبة كانت واقفة
     }
     var okPick = false
@@ -10054,13 +10086,14 @@ class FeedG(a: MainActivity) : Screen(a) {
     var kind = 0; var dragI = -1; var ox = 0f; var oy = 0f; var fx = 0f; var fy = 0f; var moved = false
     var won = false; val foodR = ArrayList<RectF>(); val mouthR = RectF(); val shake = FloatArray(3)
     var fly = -1; var flyT = 0f; var sx0 = 0f; var sy0 = 0f
+    var order = IntArray(3)   // v35: لازم يتعرّف قبل init — كان بيتصفّر بعد next() فأول جولة كانت 3 سمكات
     init { next() }
     fun next() {
         kind = rndi(Zoo.NAMES.size)
         dragI = -1; fly = -1; won = false
         roll()
         layout(); invalidate()
-        vlater(400) { if (Snd.has("fd_q2") || Tts.ready()) Snd.say("fd_q2") else Snd.say("fd_q") }   // v30: التسجيل الأول
+        vlater(400) { if (Snd.has("fd_q2") || Tts.ready()) Snd.sayAfter("fd_q2") else Snd.sayAfter("fd_q") }   /* v35: مايقطعش المدح + الاسم */   // v30: التسجيل الأول
     }
     override fun layout() {
         if (W == 0) return
@@ -10077,7 +10110,6 @@ class FeedG(a: MainActivity) : Screen(a) {
             foodR.add(RectF(x, y, x + cw, y + cw))
         }
     }
-    var order = IntArray(3)
     fun roll() {
         val want = WANTS[kind]
         val others = WRONG[kind].toList().shuffled(RND).take(2)
@@ -10138,6 +10170,1127 @@ class FeedG(a: MainActivity) : Screen(a) {
                 invalidate()
             }
             MotionEvent.ACTION_CANCEL -> { dragI = -1; moved = false; invalidate() }
+        }
+    }
+}
+
+
+// ====================== v35: ألعاب جديدة — سؤال واحد بأشكال لعب كتير + ألعاب ٧-٨ + شكلي + شهادة التقدير ======================
+/** v35: كل جملة جديدة ليها مفتاح تسجيل assets/v/<key>.ogg (أو <key>_girl.ogg / <key>_boy.ogg لو الكلام بيفرق بين البنت والولد).
+ *  لحد ما بابا أحمد يسجّلها: Snd.say بيقولها بصوت الموبايل بالنص اللي هنا. (الترتيب: مفتاح، كلام البنت، كلام الولد، السبب) */
+object NV {
+    class L(val k: String, val g: String, val b: String, val why: String)
+    val ALL = ArrayList<L>()
+    private fun v(k: String, g: String, b: String, why: String) { ALL.add(L(k, g, b, why)) }
+    init {
+        v("t_whack", "اضربي الخلد", "اضرب الخلد", "اسم لعبة جديدة")
+        v("t_slice", "قطّعي الفاكهة", "قطّع الفاكهة", "اسم لعبة جديدة")
+        v("t_ice", "اكسري التلج", "اكسر التلج", "اسم لعبة جديدة")
+        v("t_fly", "العصفورة الطايرة", "العصفورة الطايرة", "اسم لعبة جديدة")
+        v("t_keymaze", "المتاهة بالمفاتيح", "المتاهة بالمفاتيح", "اسم لعبة جديدة (7-8 سنين)")
+        v("t_quizshow", "جاوبي واكسبي", "جاوب واكسب", "اسم لعبة جديدة (7-8 سنين)")
+        v("t_detective", "المحققة الصغيرة", "المحقق الصغير", "اسم لعبة جديدة (7-8 سنين)")
+        v("t_daily", "تحدي النهارده", "تحدي النهارده", "اسم لعبة جديدة (7-8 سنين)")
+        v("t_avatar", "اعملي شكلك", "اعمل شكلك", "اسم شاشة جديدة (الشكل اللي بيظهر في الرئيسية ومع المدح)")
+        v("t_cert", "شهادتي", "شهادتي", "اسم شاشة شهادة التقدير")
+        v("wh_go", "اضربي الخلد اللي معاه الإجابة الصح", "اضرب الخلد اللي معاه الإجابة الصح", "أول ما لعبة الخلد تفتح")
+        v("sl_go", "قطّعي الفاكهة اللي عليها الإجابة الصح. اسحبي صباعك عليها", "قطّع الفاكهة اللي عليها الإجابة الصح. اسحب صباعك عليها", "أول ما لعبة الفاكهة تفتح")
+        v("ic_go", "اكسري التلجاية اللي فيها الإجابة الصح", "اكسر التلجاية اللي فيها الإجابة الصح", "أول ما لعبة التلج تفتح")
+        v("fl_go", "دوسي على الشاشة علشان العصفورة تطير، وعدّيها من الفتحة الصح", "دوس على الشاشة علشان العصفورة تطير، وعدّيها من الفتحة الصح", "أول ما لعبة العصفورة تفتح")
+        v("fl_no", "مش الفتحة دي، جرّبي تاني", "مش الفتحة دي، جرّب تاني", "العصفورة دخلت فتحة غلط")
+        v("km_go", "كل باب ليه مفتاح. جاوبي صح والباب يفتح، لحد ما توصلي للكنز", "كل باب ليه مفتاح. جاوب صح والباب يفتح، لحد ما توصل للكنز", "أول ما المتاهة بالمفاتيح تفتح")
+        v("km_win", "الله! وصلتي للكنز", "الله! وصلت للكنز", "آخر المتاهة بالمفاتيح")
+        v("qs_go", "أهلًا بيكي في جاوبي واكسبي! كل إجابة صح بتطلّعك درجة لحد الكاس", "أهلًا بيك في جاوب واكسب! كل إجابة صح بتطلّعك درجة لحد الكاس", "أول ما جاوب واكسب تفتح")
+        v("qs_down", "معلش! نرجع درجة واحدة ونجرّب تاني", "معلش! نرجع درجة واحدة ونجرّب تاني", "إجابة غلط في جاوب واكسب")
+        v("qs_half", "شلنا إجابتين غلط", "شلنا إجابتين غلط", "زرار المساعدة في جاوب واكسب")
+        v("qs_win", "مبروك! كسبتي الكاس", "مبروك! كسبت الكاس", "آخر درجة في جاوب واكسب")
+        v("dt_go", "اسمعي الأدلة، وقوليلي مين الحيوان اللي بندوّر عليه", "اسمع الأدلة، وقولّي مين الحيوان اللي بندوّر عليه", "أول كل لغز في المحقق الصغير")
+        v("dt_more", "عايزة دليل كمان؟ دوسي على العدسة", "عايز دليل كمان؟ دوس على العدسة", "المحقق الصغير لما يحتاج دليل كمان")
+        v("dt_no", "لأ، ده مش ماشي مع الأدلة", "لأ، ده مش ماشي مع الأدلة", "اختيار غلط في المحقق الصغير")
+        v("dt_l0", "معندوش رجلين خالص", "معندوش رجلين خالص", "دليل في المحقق الصغير")
+        v("dt_l2", "عنده رجلين اتنين", "عنده رجلين اتنين", "دليل في المحقق الصغير")
+        v("dt_l4", "عنده أربع رجلين", "عنده أربع رجلين", "دليل في المحقق الصغير")
+        v("dt_l6", "عنده ست رجلين", "عنده ست رجلين", "دليل في المحقق الصغير")
+        v("dt_f1", "بيطير", "بيطير", "دليل في المحقق الصغير")
+        v("dt_f0", "مش بيطير", "مش بيطير", "دليل في المحقق الصغير")
+        v("dt_w1", "عايش في المية", "عايش في المية", "دليل في المحقق الصغير")
+        v("dt_w0", "مش عايش في المية", "مش عايش في المية", "دليل في المحقق الصغير")
+        v("dt_m1", "عايش في المزرعة", "عايش في المزرعة", "دليل في المحقق الصغير")
+        v("dt_m0", "مش عايش في المزرعة", "مش عايش في المزرعة", "دليل في المحقق الصغير")
+        v("dt_s1", "حجمه كبير", "حجمه كبير", "دليل في المحقق الصغير")
+        v("dt_s0", "حجمه صغير", "حجمه صغير", "دليل في المحقق الصغير")
+        v("dt_t1", "جسمه مخطّط", "جسمه مخطّط", "دليل في المحقق الصغير")
+        v("dt_t0", "جسمه مش مخطّط", "جسمه مش مخطّط", "دليل في المحقق الصغير")
+        v("dc_go", "خمس أسئلة جديدة النهارده! يلا نشوف هتجاوبي كام صح", "خمس أسئلة جديدة النهارده! يلا نشوف هتجاوب كام صح", "أول ما تحدي النهارده يفتح")
+        v("dc_best", "الله! ده أحسن رقم ليكي لحد دلوقتي", "الله! ده أحسن رقم ليك لحد دلوقتي", "تحدي النهارده — كسر رقمه")
+        v("dc_again", "حلو! العبي تاني وحاولي تكسري رقمك", "حلو! العب تاني وحاول تكسر رقمك", "تحدي النهارده — خلص من غير ما يكسر رقمه")
+        v("dc_full", "خمسة من خمسة! تعالي بكرة لأسئلة جديدة", "خمسة من خمسة! تعالى بكرة لأسئلة جديدة", "تحدي النهارده — جاوب الخمسة صح")
+        v("av_go", "اختاري شكلك: الشعر واللون والهدوم", "اختار شكلك: الشعر واللون والهدوم", "أول ما شاشة شكلي تفتح")
+        v("av_ok", "الله! شكلك حلو أوي", "الله! شكلك حلو أوي", "لما يحفظ شكله")
+        v("cert_new", "مبروك! عندك شهادة تقدير جديدة", "مبروك! عندك شهادة تقدير جديدة", "شهادة جديدة اتفتحت في نجومي")
+        v("cert_need", "اجمعي نجوم كمان علشان تاخدي شهادة تقدير", "اجمع نجوم كمان علشان تاخد شهادة تقدير", "دوس على الشهادة وهي لسه مقفولة")
+    }
+    fun reg(m: HashMap<String, () -> String>) { for (x in ALL) { val g = x.g; val b = x.b; m[x.k] = { G.t(g, b) } } }
+}
+
+/** إجابة: كلمة/رقم، أو صورة حقيقية، أو لون */
+class NAns(val txt: String = "", val photo: String = "", val col: Int = 0)
+/** سؤال: مفاتيح الصوت (تسجيلات موجودة) + الجملة بصوت الموبايل لو تسجيل ناقص + اللي بيتكتب/الصورة + الاختيارات */
+class NQs(val keys: List<String>, val say: String, val show: String, val pic: String, val opts: List<NAns>, val good: Int, val after: String = "")
+
+object NQ {
+    val COLS = arrayOf("red" to "الأحمر", "blue" to "الأزرق", "yellow" to "الأصفر", "green" to "الأخضر", "pink" to "البمبي", "purple" to "البنفسجي", "orange" to "البرتقاني")
+    val ANI = arrayOf("cat" to "القطة", "dog" to "الكلب", "rabbit" to "الأرنب", "duck" to "البطة", "cow" to "البقرة", "sheep" to "الخروف", "horse" to "الحصان",
+        "lion" to "الأسد", "tiger" to "النمر", "elephant" to "الفيل", "monkey" to "القرد", "donkey" to "الحمار", "bear" to "الدب", "frog" to "الضفدع",
+        "fish" to "السمكة", "owl" to "البومة", "hen" to "الفرخة", "chick" to "الكتكوت", "rooster" to "الديك", "dolphin" to "الدولفين")
+    fun colOf(n: String): Int = K.NAMED.firstOrNull { it.second == n }?.first ?: K.PINK
+    private fun <T> pk(r: Random, l: List<T>): T = l[r.nextInt(l.size)]
+    private fun idxs(r: Random, total: Int, right: Int, n: Int): Pair<List<Int>, Int> {
+        val l = (listOf(right) + (0 until total).filter { it != right }.shuffled(r).take(n - 1)).shuffled(r); return Pair(l, l.indexOf(right))
+    }
+    fun colour(r: Random, n: Int): NQs {
+        val (l, g) = idxs(r, COLS.size, r.nextInt(COLS.size), n.coerceIn(2, COLS.size)); val c = COLS[l[g]]
+        return NQs(listOf("q_find", "c_" + c.first), "فين " + c.second + "؟", "", "", l.map { NAns(col = colOf(COLS[it].first)) }, g)
+    }
+    fun animal(r: Random, n: Int): NQs {
+        val (l, g) = idxs(r, ANI.size, r.nextInt(ANI.size), n.coerceIn(2, 6)); val an = ANI[l[g]]
+        return NQs(listOf("q_find", "o_" + an.first), "فين " + an.second + "؟", "", "", l.map { NAns(photo = ANI[it].first) }, g, "o_" + an.first)
+    }
+    fun letter(r: Random, n: Int): NQs {
+        val (l, g) = idxs(r, 28, r.nextInt(28), n.coerceIn(2, 6)); val li = l[g]
+        return NQs(listOf("q_find", "l${li + 1}"), "فين حرف " + Letters.LET[li] + "؟", "", "", l.map { NAns(txt = Letters.LET[it]) }, g, "lw${li + 1}")
+    }
+    fun number(r: Random, n: Int, hi: Int = 10): NQs {
+        val (l, g) = idxs(r, hi, r.nextInt(hi), n.coerceIn(2, 6)); val v = l[g] + 1
+        return NQs(listOf("q_find", "n$v"), "فين رقم $v؟", "", "", l.map { NAns(txt = (it + 1).toString()) }, g)
+    }
+    fun numQ(r: Random, n: Int, right: Int, cand: List<Int>, keys: List<String>, say: String, show: String): NQs {
+        val set = linkedSetOf(right)
+        for (v in cand.filter { it >= 0 && it != right }.distinct().shuffled(r)) { if (set.size >= n) break; set.add(v) }
+        var k = 1; while (set.size < n) { set.add(right + k * 3); k++ }
+        val l = set.toList().shuffled(r)
+        return NQs(keys, say, show, "", l.map { NAns(txt = it.toString()) }, l.indexOf(right))
+    }
+    fun mult(r: Random, n: Int, xLo: Int = 2, xHi: Int = 9): NQs {
+        val x = xLo + r.nextInt(xHi - xLo + 1); val y = 1 + r.nextInt(10); val right = x * y
+        return numQ(r, n, right, listOf(right + x, right - x, right + 1, right - 1, (x + 1) * y, x * (y + 1), right + 2, right - 2, right + 10),
+            listOf("n$x", "m_in", "n$y", "m_how"), "$x في $y بكام؟", "$x × $y = ؟")
+    }
+    fun add(r: Random, n: Int, max: Int = 20, plus: Boolean = r.nextBoolean()): NQs {
+        val m = max.coerceIn(5, 20); val x: Int; val y: Int
+        if (plus) { x = 1 + r.nextInt(m - 2); y = 1 + r.nextInt(m - x) } else { x = 3 + r.nextInt(m - 2); y = 1 + r.nextInt(x - 1) }
+        val right = if (plus) x + y else x - y
+        return numQ(r, n, right, listOf(right + 1, right - 1, right + 2, right - 2, right + 10, right - 10, right + 3),
+            listOf("n$x", if (plus) "m_plus" else "m_minus", "n$y", "m_how"), if (plus) "$x زائد $y بكام؟" else "$x ناقص $y بكام؟", "$x " + (if (plus) "+" else "−") + " $y = ؟")
+    }
+    private val SIM = mapOf('ة' to 'ه', 'ه' to 'ة', 'ت' to 'ط', 'ط' to 'ت', 'س' to 'ص', 'ص' to 'س', 'د' to 'ض', 'ض' to 'د', 'ز' to 'ذ', 'ذ' to 'ز',
+        'ك' to 'ق', 'ق' to 'ك', 'ح' to 'ه', 'ث' to 'س', 'ظ' to 'ز', 'أ' to 'ا', 'ا' to 'أ', 'ي' to 'ى', 'ع' to 'ا', 'ر' to 'ز', 'ن' to 'م', 'م' to 'ن', 'ب' to 'ت', 'ف' to 'ق', 'ل' to 'ر', 'و' to 'ؤ', 'ج' to 'ح', 'خ' to 'ح', 'ش' to 'س', 'غ' to 'ع')
+    private fun wrong(r: Random, w: String, used: Set<String>): String? {
+        for (tries in 0 until 40) {
+            val s = StringBuilder(w)
+            if (r.nextInt(2) == 0 && w.length >= 3) { val i = r.nextInt(w.length - 1); val t = s[i]; s.setCharAt(i, s[i + 1]); s.setCharAt(i + 1, t) }
+            else { val i = r.nextInt(w.length); val rep = SIM[s[i]] ?: continue; s.setCharAt(i, rep) }
+            val v = s.toString(); if (v != w && v !in used) return v
+        }
+        return null
+    }
+    fun spell(r: Random, n: Int): NQs {
+        val wi = r.nextInt(28); val w = Letters.WORD[wi]; val used = linkedSetOf(w)
+        var guard = 0; while (used.size < n.coerceIn(2, 4) && guard < 10) { guard++; used.add(wrong(r, w, used) ?: (w + "ه")) }
+        val l = used.toList().shuffled(r)
+        return NQs(listOf(G.t("sp_q_girl", "sp_q_boy")), G.t("اختاري الكلمة المكتوبة صح", "اختار الكلمة المكتوبة صح"), "", Letters.PIC[wi], l.map { NAns(txt = it) }, l.indexOf(w))
+    }
+    /** السؤال حسب السن: ٣-٤ ألوان/حيوانات من غير قراية — ٥ حروف/أرقام لحد ١٠ — ٧-٨ ضرب/جمع وطرح لحد ٢٠/الكلمة الصح */
+    fun make(band: Int, n: Int, r: Random = RND, t: Float = 0f): NQs = when (band) {
+        0 -> if (r.nextBoolean()) colour(r, n) else animal(r, n)
+        1 -> if (r.nextBoolean()) letter(r, n) else number(r, n, 10)
+        else -> when (r.nextInt(3)) { 0 -> mult(r, n, 2, if (t < 0.5f) 5 else 9); 1 -> add(r, n, 20); else -> spell(r, n) }
+    }
+}
+
+/** رسم الإجابة: دايرة لون حقيقي (من غير ما تتغير لألوان الولد)، أو صورة حقيقية مدوّرة، أو كلمة */
+fun Screen.drawAns(c: Canvas, a: NAns, cx: Float, cy: Float, s: Float, color: Int = K.PURPLE_D) {
+    p.style = Paint.Style.FILL; p.alpha = 255
+    when {
+        a.col != 0 -> { p.color = K.darker(a.col, 0.75f); c.drawCircle(cx, cy + s * 0.035f, s * 0.42f, p); p.color = a.col; c.drawCircle(cx, cy, s * 0.42f, p); p.color = 0x55FFFFFF; c.drawCircle(cx - s * 0.13f, cy - s * 0.13f, s * 0.12f, p) }
+        a.photo.isNotEmpty() -> { val b = Img.photo(a.photo); val h = s * 0.45f; p.color = K.WHITE; c.drawCircle(cx, cy, h + s * 0.035f, p); if (b != null) { p.color = K.WHITE; Img.drawCover(c, b, RectF(cx - h, cy - h, cx + h, cy + h), h, p) } }
+        else -> label(c, a.txt, cx, cy, min(s * 0.6f, s * 1.45f / max(1f, a.txt.length * 0.62f)), color)
+    }
+}
+fun Screen.askQ(q: NQs) { if (q.keys.isEmpty()) Tts.say(q.say) else Snd.chain(q.keys, q.say) }
+/** الكارت اللي فوق: السؤال مكتوب (لو فيه) أو صورة الكلمة — لـ ٣-٤ مفيش كتابة خالص (السؤال بالصوت + زرار الودن) */
+fun Screen.drawQBanner(c: Canvas, q: NQs, r: RectF) {
+    if (q.show.isEmpty() && q.pic.isEmpty()) return
+    box(c, r, K.WHITE)
+    if (q.pic.isNotEmpty()) { val b = Img.photo(q.pic); if (b != null) { p.alpha = 255; val h = r.height() * 0.42f; Img.drawCover(c, b, RectF(r.centerX() - h, r.centerY() - h, r.centerX() + h, r.centerY() + h), h * 0.3f, p) } }
+    else label(c, q.show, r.centerX(), r.centerY(), min(r.height() * 0.5f, r.width() / max(4f, q.show.length * 0.6f)), K.PURPLE_D)
+}
+
+// ====================== شكلي (الأفاتار) ======================
+object Av {
+    val HAIR_C = intArrayOf(0xFF2B1B12.toInt(), 0xFF5A3A22.toInt(), 0xFF8A5A2B.toInt(), 0xFFD9A441.toInt(), 0xFFB5462E.toInt(), 0xFF141414.toInt())
+    val SKIN = intArrayOf(0xFFFFE0C7.toInt(), 0xFFF5C9A3.toInt(), 0xFFE0A877.toInt(), 0xFFB97B4F.toInt(), 0xFF8A5532.toInt())
+    val SHIRT = intArrayOf(0xFFFF6FB5.toInt(), 0xFFA66CFF.toInt(), 0xFF3D8BFF.toInt(), 0xFF2EC4B6.toInt(), 0xFF7BD148.toInt(), 0xFFFFC83D.toInt(), 0xFFFF8A3D.toInt(), 0xFFFF3B5C.toInt())
+    val HG = arrayOf("ديل حصان", "شعر طويل", "كعكتين", "قصير بفيونكة", "كيرلي")
+    val HB = arrayOf("قصير", "واقف", "فرق جنب", "كيرلي", "كاب")
+    private val ap = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val asp = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    fun on(): Boolean = Stars.sp?.getBoolean("av_on", false) ?: false
+    fun gi(k: String, d: Int): Int = Stars.sp?.getInt(k, d) ?: d
+    fun set(k: String, v: Int) { Stars.sp?.edit()?.putInt(k, v)?.putBoolean("av_on", true)?.apply() }
+    /** -1 = زي الطفل (من الإعدادات)، 0 ولد، 1 بنت */
+    fun girl(): Boolean { val s = gi("av_sex", -1); return if (s < 0) G.girl else s == 1 }
+    fun draw(c: Canvas, cx: Float, cy: Float, s: Float, girl: Boolean = girl(), hair: Int = gi(if (girl) "av_hair_g" else "av_hair_b", 0), hc: Int = gi("av_hcol", 1), sk: Int = gi("av_skin", 1), sh: Int = gi("av_shirt", if (girl) 0 else 2)) {
+        val hairC = HAIR_C[hc.coerceIn(0, HAIR_C.size - 1)]; val skin = SKIN[sk.coerceIn(0, SKIN.size - 1)]; val shirt = SHIRT[sh.coerceIn(0, SHIRT.size - 1)]
+        val u = s; val hx = cx; val hy = cy - u * 0.08f; val hr = u * 0.25f
+        ap.style = Paint.Style.FILL
+        // شعر ورا الراس (الطويل وديل الحصان)
+        if (girl && hair == 1) { ap.color = hairC; c.drawRoundRect(RectF(hx - hr * 1.12f, hy - hr * 0.6f, hx + hr * 1.12f, hy + hr * 1.75f), hr * 0.6f, hr * 0.6f, ap) }
+        if (girl && hair == 0) { ap.color = hairC; c.drawOval(RectF(hx + hr * 0.7f, hy - hr * 0.5f, hx + hr * 1.45f, hy + hr * 1.2f), ap); ap.color = K.PINK; c.drawCircle(hx + hr * 0.95f, hy - hr * 0.45f, hr * 0.17f, ap) }
+        // الهدوم والرقبة
+        ap.color = K.darker(skin, 0.9f); c.drawRect(hx - hr * 0.3f, hy + hr * 0.7f, hx + hr * 0.3f, hy + hr * 1.25f, ap)
+        val body = RectF(cx - u * 0.42f, hy + hr * 1.12f, cx + u * 0.42f, cy + u * 0.62f)
+        ap.shader = LinearGradient(0f, body.top, 0f, body.bottom, K.lighter(shirt, 0.18f), K.darker(shirt, 0.86f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(body, u * 0.2f, u * 0.2f, ap); ap.shader = null
+        ap.color = K.WHITE; val nk = Path(); nk.moveTo(hx - hr * 0.42f, body.top + u * 0.01f); nk.lineTo(hx, body.top + hr * 0.5f); nk.lineTo(hx + hr * 0.42f, body.top + u * 0.01f); nk.close(); c.drawPath(nk, ap)
+        ap.color = skin; val nk2 = Path(); nk2.moveTo(hx - hr * 0.28f, body.top); nk2.lineTo(hx, body.top + hr * 0.36f); nk2.lineTo(hx + hr * 0.28f, body.top); nk2.close(); c.drawPath(nk2, ap)
+        // الوش
+        ap.color = skin; c.drawCircle(hx - hr * 0.98f, hy + hr * 0.08f, hr * 0.2f, ap); c.drawCircle(hx + hr * 0.98f, hy + hr * 0.08f, hr * 0.2f, ap)
+        ap.shader = RadialGradient(hx - hr * 0.3f, hy - hr * 0.35f, hr * 1.4f, K.lighter(skin, 0.25f), skin, Shader.TileMode.CLAMP); c.drawCircle(hx, hy, hr, ap); ap.shader = null
+        ap.color = 0xFF2A1A12.toInt(); for (sx in floatArrayOf(-1f, 1f)) c.drawOval(RectF(hx + sx * hr * 0.38f - hr * 0.12f, hy - hr * 0.02f - hr * 0.16f, hx + sx * hr * 0.38f + hr * 0.12f, hy - hr * 0.02f + hr * 0.16f), ap)
+        ap.color = K.WHITE; for (sx in floatArrayOf(-1f, 1f)) c.drawCircle(hx + sx * hr * 0.38f + hr * 0.04f, hy - hr * 0.08f, hr * 0.05f, ap)
+        if (girl) { asp.color = 0xFF2A1A12.toInt(); asp.strokeWidth = hr * 0.05f; for (sx in floatArrayOf(-1f, 1f)) c.drawLine(hx + sx * hr * 0.5f, hy - hr * 0.12f, hx + sx * hr * 0.6f, hy - hr * 0.2f, asp) }
+        ap.color = 0x55FF6F8A; c.drawCircle(hx - hr * 0.58f, hy + hr * 0.3f, hr * 0.15f, ap); c.drawCircle(hx + hr * 0.58f, hy + hr * 0.3f, hr * 0.15f, ap)
+        asp.color = 0xFFB0413E.toInt(); asp.strokeWidth = hr * 0.08f; c.drawArc(RectF(hx - hr * 0.3f, hy + hr * 0.12f, hx + hr * 0.3f, hy + hr * 0.52f), 20f, 140f, false, asp)
+        // شعر فوق الراس
+        ap.color = hairC
+        val cap = !girl && hair == 4
+        if (!cap) { c.save(); c.clipRect(hx - hr * 1.5f, hy - hr * 1.6f, hx + hr * 1.5f, hy - hr * (if (girl && hair == 3) 0.28f else 0.36f)); c.drawOval(RectF(hx - hr * 1.07f, hy - hr * 1.12f, hx + hr * 1.07f, hy + hr * 0.6f), ap); c.restore() }
+        if (girl) when (hair) {
+            1 -> { c.drawRoundRect(RectF(hx - hr * 1.12f, hy - hr * 0.5f, hx - hr * 0.78f, hy + hr * 1.5f), hr * 0.2f, hr * 0.2f, ap); c.drawRoundRect(RectF(hx + hr * 0.78f, hy - hr * 0.5f, hx + hr * 1.12f, hy + hr * 1.5f), hr * 0.2f, hr * 0.2f, ap) }
+            2 -> { c.drawCircle(hx - hr * 0.72f, hy - hr * 0.95f, hr * 0.36f, ap); c.drawCircle(hx + hr * 0.72f, hy - hr * 0.95f, hr * 0.36f, ap) }
+            3 -> { c.drawRoundRect(RectF(hx - hr * 1.1f, hy - hr * 0.5f, hx - hr * 0.8f, hy + hr * 0.55f), hr * 0.15f, hr * 0.15f, ap); c.drawRoundRect(RectF(hx + hr * 0.8f, hy - hr * 0.5f, hx + hr * 1.1f, hy + hr * 0.55f), hr * 0.15f, hr * 0.15f, ap)
+                ap.color = K.PINK; val bx = hx + hr * 0.55f; val by = hy - hr * 0.85f; val bw = Path(); bw.moveTo(bx, by); bw.lineTo(bx - hr * 0.38f, by - hr * 0.22f); bw.lineTo(bx - hr * 0.38f, by + hr * 0.22f); bw.close(); bw.moveTo(bx, by); bw.lineTo(bx + hr * 0.38f, by - hr * 0.22f); bw.lineTo(bx + hr * 0.38f, by + hr * 0.22f); bw.close(); c.drawPath(bw, ap); c.drawCircle(bx, by, hr * 0.1f, ap) }
+            4 -> { for (i in 0 until 9) { val a = Math.toRadians((200 + i * 17.5).toDouble()); c.drawCircle(hx + (cos(a) * hr * 1.0).toFloat(), hy + (sin(a) * hr * 1.0).toFloat(), hr * 0.3f, ap) }
+                for (sx in floatArrayOf(-1f, 1f)) for (k in 0 until 3) c.drawCircle(hx + sx * hr * 1.0f, hy + k * hr * 0.4f, hr * 0.25f, ap) }
+        } else when (hair) {
+            1 -> { for (i in 0 until 5) { val bx = hx - hr * 0.7f + i * hr * 0.35f; val pt = Path(); pt.moveTo(bx - hr * 0.2f, hy - hr * 0.75f); pt.lineTo(bx + hr * 0.05f, hy - hr * 1.3f); pt.lineTo(bx + hr * 0.25f, hy - hr * 0.75f); pt.close(); c.drawPath(pt, ap) } }
+            2 -> { val pt = Path(); pt.moveTo(hx - hr * 0.95f, hy - hr * 0.45f); pt.quadTo(hx - hr * 0.2f, hy - hr * 1.35f, hx + hr * 1.0f, hy - hr * 0.6f); pt.quadTo(hx + hr * 0.1f, hy - hr * 0.62f, hx - hr * 0.95f, hy - hr * 0.2f); pt.close(); c.drawPath(pt, ap) }
+            3 -> { for (i in 0 until 8) { val a = Math.toRadians((195 + i * 21).toDouble()); c.drawCircle(hx + (cos(a) * hr * 0.92).toFloat(), hy + (sin(a) * hr * 0.92).toFloat(), hr * 0.26f, ap) } }
+            4 -> { ap.color = shirt; c.save(); c.clipRect(hx - hr * 1.5f, hy - hr * 1.6f, hx + hr * 1.5f, hy - hr * 0.3f); c.drawOval(RectF(hx - hr * 1.06f, hy - hr * 1.15f, hx + hr * 1.06f, hy + hr * 0.6f), ap); c.restore()
+                ap.color = K.darker(shirt, 0.75f); c.drawRoundRect(RectF(hx - hr * 1.0f, hy - hr * 0.42f, hx + hr * 1.55f, hy - hr * 0.22f), hr * 0.1f, hr * 0.1f, ap)
+                ap.color = K.WHITE; c.drawCircle(hx, hy - hr * 1.08f, hr * 0.09f, ap) }
+        }
+    }
+}
+
+// ====================== محرك «سؤال واحد بأشكال لعب كتير» ======================
+abstract class NgSkin(a: MainActivity) : Screen(a) {
+    override val holdHome = true
+    abstract val lvk: String
+    abstract val goKey: String
+    var q: NQs = NQ.make(0, 2)
+    var got = 0; var need = 5; var miss = 0; var hint = false; var over = false; var pend = false   /* v35 */
+    var plus = 0f; var plusX = 0f; var plusY = 0f
+    val bAsk = Btn(bEmoji("👂", K.GOLD)) { askQ(q) }
+    val banner = RectF()
+    init { btns.add(bAsk) }
+    open fun nOpts(): Int = when (Lv.band()) { 0 -> if (Lv.t(lvk) < 0.5f) 2 else 3; 1 -> 3 + (Lv.t(lvk) * 1.2f).toInt().coerceAtMost(1); else -> 3 + (Lv.t(lvk) * 1.5f).toInt().coerceAtMost(1) }
+    fun needN(): Int = when (Lv.band()) { 0 -> 4; 1 -> 5; else -> 6 + (Lv.t(lvk) * 2f).toInt() }
+    var begun = false
+    fun begin() {
+        if (begun) return; begun = true
+        need = needN(); got = 0; over = false; q = NQ.make(Lv.band(), nOpts(), RND, Lv.t(lvk)); miss = 0; hint = false; onNewQ()
+        later(300) { Snd.say(goKey); vlater(3200) { askQ(q) } }
+        startAnim()
+    }
+    fun newQ(ask: Boolean = true) { pend = false; q = NQ.make(Lv.band(), nOpts(), RND, Lv.t(lvk)); miss = 0; hint = false; onNewQ(); if (ask) vlater(650) { askQ(q) } }
+    abstract fun onNewQ()
+    override fun layout() {
+        val m = topH * 0.12f; bAsk.r.set(topH * 1.25f, m, topH * 1.25f + (topH - 2 * m) * 1.1f, topH - m)
+        val bh = if (Lv.band() == 0) 0f else min(dp(64f), (H - topH) * 0.1f)
+        banner.set(W * 0.22f, topH + dp(22f), W * 0.78f, topH + dp(22f) + bh)
+        layoutField(); begin()
+    }
+    open fun layoutField() {}
+    fun fieldTop(): Float = if (Lv.band() == 0) topH + dp(26f) else banner.bottom + dp(8f)
+    /** إجابة صح: «+1» ودينج واسم الحاجة (لو ليها تسجيل). كل الجولة صح → مدح باسم الطفل + نجمة + مستوى أعلى */
+    fun right(x: Float, y: Float) {
+        if (pend) return; pend = true   /* v35: إجابة صح تانية قبل السؤال الجديد كانت بتتحسب مرتين */
+        got++; plus = 1f; plusX = x; plusY = y; Snd.ding(); hint = false
+        if (got >= need) {
+            over = true; val k = q.after
+            if (k.isNotEmpty() && Snd.has(k)) vlater(300) { Snd.say(k) }
+            later(700) { Lv.up(lvk); a.fx.celebrate(null, true, true) }
+            later(3600) { need = needN(); got = 0; over = false; newQ() }
+        } else {
+            val k = q.after
+            if (k.isNotEmpty() && Snd.has(k)) { vlater(250) { Snd.say(k) }; later(1250) { if (!over) newQ() } } else later(700) { if (!over) newQ() }
+        }
+    }
+    fun wrong() { Snd.boop(); miss++; if (miss >= 2) hint = true; if (miss == 1 || miss % 2 == 0) vlater(450) { askQ(q) } }
+    override fun step(dt: Float): Boolean { if (plus > 0f) plus = max(0f, plus - dt * 1.4f); tick(dt); return true }
+    abstract fun tick(dt: Float)
+    fun drawHud(c: Canvas) {
+        drawQBanner(c, q, banner)
+        levelPips(c, Lv.max(), Lv.get(lvk), topH + dp(9f))
+        // نجوم الجولة: كام إجابة صح من كام
+        val s = dp(14f); val gap = dp(4f); val tot = need * s + (need - 1) * gap; var x = W - dp(10f) - tot
+        val y = if (Lv.band() == 0) topH + dp(14f) else banner.bottom + dp(2f) - s
+        if (Lv.band() != 0) x = W - dp(8f) - tot
+        for (i in 0 until need) { Sh.draw(c, Sh.STAR, RectF(x, y, x + s, y + s), if (i < got) K.GOLD else 0x66FFFFFF, false); x += s + gap }
+        if (plus > 0f) { tp.alpha = (plus * 255).toInt(); label(c, "+1", plusX, plusY - (1f - plus) * dp(60f), dp(30f), K.GOLD); tp.alpha = 255 }
+    }
+}
+
+// ---------- اضرب الخلد ----------
+class WhackG(a: MainActivity) : NgSkin(a) {
+    override val title = G.t("اضربي الخلد", "اضرب الخلد"); override val titleKey = "t_whack"
+    override val lvk = "whack"; override val goKey = "wh_go"
+    class Hole(val r: RectF) { var ans = -1; var up = 0f; var st = 0; var t = 0f; var hit = 0f; var bad = 0f; var cool = 0f }
+    val holes = ArrayList<Hole>(); var since = 0
+    override fun layoutField() {
+        val b = Lv.band(); val cols = if (b == 0) 2 else 3; val rows = if (b == 0) 2 else if (b == 1) 2 else 3
+        holes.clear(); val top = fieldTop() + dp(10f); val avH = H - top - dp(16f); val cw = W / cols.toFloat(); val rh = avH / rows
+        val hw = min(cw * 0.82f, rh * 0.95f)
+        for (r in 0 until rows) for (k in 0 until cols) { val cx = W - cw * (k + 0.5f); val by = top + rh * (r + 0.86f); holes.add(Hole(RectF(cx - hw / 2, by - hw * 0.95f, cx + hw / 2, by))) }
+    }
+    override fun onNewQ() { for (h in holes) if (h.st != 0) { h.st = 3 } }
+    fun stay(): Float = when (Lv.band()) { 0 -> 3.4f - Lv.t(lvk) * 0.8f; 1 -> 2.6f - Lv.t(lvk) * 0.7f; else -> 2.1f - Lv.t(lvk) * 0.7f }
+    fun maxUp(): Int = when (Lv.band()) { 0 -> 2; 1 -> 3; else -> 3 + (Lv.t(lvk) * 1.5f).toInt() }
+    override fun tick(dt: Float) {
+        val rise = if (Lv.band() == 0) 3f else 4.5f
+        for (h in holes) {
+            if (h.bad > 0f) h.bad = max(0f, h.bad - dt * 2.5f)
+            if (h.hit > 0f) { h.hit = max(0f, h.hit - dt * 2f); if (h.hit == 0f) { h.st = 0; h.up = 0f; h.cool = 0.4f } }
+            when (h.st) {
+                1 -> { h.up = min(1f, h.up + dt * rise); if (h.up >= 1f) { h.st = 2; h.t = stay() } }
+                2 -> { h.t -= dt; if (h.t <= 0f) h.st = 3 }
+                3 -> { h.up = max(0f, h.up - dt * rise); if (h.up <= 0f) { h.st = 0; h.cool = rnd(0.2f, 0.7f) } }
+                else -> if (h.cool > 0f) h.cool -= dt
+            }
+        }
+        if (over || !begun) return
+        val upN = holes.count { it.st == 1 || it.st == 2 }
+        if (upN < maxUp()) {
+            val free = holes.filter { it.st == 0 && it.cool <= 0f && it.hit == 0f }
+            if (free.isNotEmpty() && rndi(100) < 6 + Lv.band() * 2) {
+                val h = free.pick(); val showing = holes.filter { it.st == 1 || it.st == 2 }.map { it.ans }
+                val ans = if (!showing.contains(q.good) && (since >= 1 || rndi(2) == 0)) q.good else { val l = q.opts.indices.filter { it != q.good && !showing.contains(it) }; if (l.isEmpty()) q.good else l.pick() }
+                since = if (ans == q.good) 0 else since + 1
+                h.ans = ans; h.st = 1; h.up = 0f; h.bad = 0f
+            }
+        }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFBFE8FF.toInt(), 0xFF9BDB7A.toInt())
+        p.color = 0x337BD148; c.drawRect(0f, H * 0.35f, W.toFloat(), H.toFloat(), p)
+        for (h in holes) drawHole(c, h)
+        drawHud(c)
+    }
+    fun drawHole(c: Canvas, h: Hole) {
+        val r = h.r; val hw = r.width(); val rimY = r.bottom - hw * 0.12f
+        // الحفرة
+        p.color = 0xFF4A2E1A.toInt(); c.drawOval(RectF(r.left, rimY - hw * 0.13f, r.right, rimY + hw * 0.13f), p)
+        p.color = 0xFF24150C.toInt(); c.drawOval(RectF(r.left + hw * 0.06f, rimY - hw * 0.1f, r.right - hw * 0.06f, rimY + hw * 0.08f), p)
+        if (h.st != 0 || h.hit > 0f) {
+            c.save(); c.clipRect(r.left - hw, r.top - hw, r.right + hw, rimY)
+            val sq = if (h.hit > 0f) 1f - 0.25f * h.hit else 1f
+            val shake = if (h.bad > 0f) sin(h.bad * 40f) * hw * 0.04f else 0f
+            val oy = (1f - h.up) * hw * 0.98f
+            c.save(); c.translate(shake, oy); c.scale(1f, sq, r.centerX(), rimY)
+            drawMole(c, r.centerX(), rimY, hw, h)
+            c.restore(); c.restore()
+        }
+        // التراب اللي قدام
+        p.color = 0xFF7A4E2C.toInt(); c.drawArc(RectF(r.left - hw * 0.04f, rimY - hw * 0.15f, r.right + hw * 0.04f, rimY + hw * 0.17f), 0f, 180f, true, p)
+        p.color = 0xFF936038.toInt(); c.drawArc(RectF(r.left + hw * 0.02f, rimY - hw * 0.05f, r.right - hw * 0.02f, rimY + hw * 0.13f), 10f, 160f, true, p)
+    }
+    fun drawMole(c: Canvas, cx: Float, base: Float, hw: Float, h: Hole) {
+        val bw = hw * 0.62f; val top = base - hw * 0.92f
+        p.shader = RadialGradient(cx - bw * 0.2f, top + bw * 0.3f, bw * 1.1f, 0xFF9A6B4A.toInt(), 0xFF5E3B26.toInt(), Shader.TileMode.CLAMP)
+        c.drawRoundRect(RectF(cx - bw / 2, top, cx + bw / 2, base + hw * 0.2f), bw * 0.5f, bw * 0.5f, p); p.shader = null
+        p.color = 0xFFC9A27E.toInt(); c.drawOval(RectF(cx - bw * 0.3f, top + bw * 0.42f, cx + bw * 0.3f, base + hw * 0.1f), p)
+        // العيون والمناخير
+        p.color = 0xFF1B100A.toInt(); c.drawCircle(cx - bw * 0.17f, top + bw * 0.3f, bw * 0.065f, p); c.drawCircle(cx + bw * 0.17f, top + bw * 0.3f, bw * 0.065f, p)
+        p.color = K.WHITE; c.drawCircle(cx - bw * 0.15f, top + bw * 0.28f, bw * 0.022f, p); c.drawCircle(cx + bw * 0.19f, top + bw * 0.28f, bw * 0.022f, p)
+        p.color = 0xFFFF8FA3.toInt(); c.drawOval(RectF(cx - bw * 0.11f, top + bw * 0.38f, cx + bw * 0.11f, top + bw * 0.5f), p)
+        sp.color = 0x99321E12.toInt(); sp.strokeWidth = max(1f, bw * 0.015f)
+        for (s in floatArrayOf(-1f, 1f)) for (k in 0 until 2) c.drawLine(cx + s * bw * 0.14f, top + bw * 0.46f + k * bw * 0.05f, cx + s * bw * 0.42f, top + bw * 0.42f + k * bw * 0.09f, sp)
+        // اللافتة اللي ماسكها
+        val sw = hw * 0.62f; val sy = top + bw * 0.62f + sw * 0.5f
+        val sr = RectF(cx - sw / 2, sy - sw / 2, cx + sw / 2, sy + sw / 2)
+        val hl = hint && h.ans == q.good
+        p.color = if (hl) K.GOLD else 0x40000000; c.drawRoundRect(RectF(sr.left - dp(3f), sr.top - dp(1f), sr.right + dp(3f), sr.bottom + dp(5f)), sw * 0.22f, sw * 0.22f, p)
+        p.color = K.WHITE; c.drawRoundRect(sr, sw * 0.2f, sw * 0.2f, p)
+        if (h.ans in q.opts.indices) drawAns(c, q.opts[h.ans], sr.centerX(), sr.centerY(), sw * 0.92f)
+        p.color = 0xFFF2B6C1.toInt(); c.drawOval(RectF(sr.left - sw * 0.06f, sr.bottom - sw * 0.2f, sr.left + sw * 0.16f, sr.bottom), p); c.drawOval(RectF(sr.right - sw * 0.16f, sr.bottom - sw * 0.2f, sr.right + sw * 0.06f, sr.bottom), p)
+        if (h.hit > 0f) { for (i in 0 until 3) { val a = (t0 * 4f + i * 2.1f); Sh.draw(c, Sh.STAR, RectF(cx + cos(a) * bw * 0.5f - dp(7f), top - dp(4f) + sin(a) * dp(6f) - dp(7f), cx + cos(a) * bw * 0.5f + dp(7f), top - dp(4f) + sin(a) * dp(6f) + dp(7f)), K.GOLD, false) } }
+    }
+    var t0 = 0f
+    override fun step(dt: Float): Boolean { t0 += dt; return super.step(dt) }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || over) return
+        for (h in holes) {
+            if ((h.st != 1 && h.st != 2) || h.up < 0.45f || h.hit > 0f) continue
+            val hw = h.r.width(); val rimY = h.r.bottom - hw * 0.12f; val top = rimY - hw * 0.92f * h.up - hw * 0.08f
+            if (e.x in h.r.left..h.r.right && e.y in top..(rimY + hw * 0.1f)) {
+                if (h.ans == q.good) { h.hit = 1f; h.st = 2; Snd.pop(); right(h.r.centerX(), top) } else { h.bad = 1f; h.st = 3; wrong() }
+                invalidate(); return
+            }
+        }
+    }
+}
+
+// ---------- قطّع الفاكهة ----------
+class SliceG(a: MainActivity) : NgSkin(a) {
+    override val title = G.t("قطّعي الفاكهة", "قطّع الفاكهة"); override val titleKey = "t_slice"
+    override val lvk = "slice"; override val goKey = "sl_go"
+    class F(var x: Float, var y: Float, var vx: Float, var vy: Float, var rot: Float, val vr: Float, val ans: Int, val img: String, val s: Float) { var cut = false; var ct = 0f; var bad = 0f; var poof = 0f; var gen = 0 }
+    class Drop(var x: Float, var y: Float, var vx: Float, var vy: Float, var life: Float, val col: Int)
+    val fs = ArrayList<F>(); val drops = ArrayList<Drop>(); val trail = ArrayList<FloatArray>(); val trailT = ArrayList<Long>()
+    var spawnT = 1.2f; var since = 0; var qGen = 0
+    val FR = arrayOf("c_apple" to 0xFFE53935.toInt(), "c_orange" to 0xFFFF9800.toInt(), "c_banana" to 0xFFFFE066.toInt(), "c_strawberry" to 0xFFE91E63.toInt())
+    fun grav(): Float = dp(when (Lv.band()) { 0 -> 300f; 1 -> 420f; else -> 520f })
+    override fun onNewQ() { qGen++; for (f in fs) if (!f.cut && f.poof == 0f) f.poof = 0.001f; spawnT = 0.5f; since = 1 }
+    override fun tick(dt: Float) {
+        val g = grav()
+        val it = fs.iterator()
+        while (it.hasNext()) {
+            val f = it.next(); f.vy += g * dt; f.x += f.vx * dt; f.y += f.vy * dt; f.rot += f.vr * dt
+            if (f.bad > 0f) f.bad = max(0f, f.bad - dt * 2f)
+            if (f.cut) f.ct += dt
+            if (f.poof > 0f) f.poof += dt * 3f
+            if (f.y > H + f.s * 2 || f.ct > 1.6f || f.poof > 1f) it.remove()
+        }
+        val di = drops.iterator(); while (di.hasNext()) { val d = di.next(); d.vy += g * 1.2f * dt; d.x += d.vx * dt; d.y += d.vy * dt; d.life -= dt; if (d.life <= 0f) di.remove() }
+        val now = SystemClock.uptimeMillis(); while (trailT.isNotEmpty() && now - trailT[0] > 180L) { trailT.removeAt(0); trail.removeAt(0) }
+        if (over || !begun) return
+        spawnT -= dt
+        val live = fs.count { !it.cut && it.poof == 0f }
+        if (spawnT <= 0f && live < (if (Lv.band() == 0) 2 else 3)) {
+            spawnT = when (Lv.band()) { 0 -> 1.6f; 1 -> 1.2f; else -> 0.95f } - Lv.t(lvk) * 0.2f
+            val hasRight = fs.any { !it.cut && it.poof == 0f && it.ans == q.good }
+            val ans = if (!hasRight && (since >= 1 || rndi(2) == 0)) q.good else { val l = q.opts.indices.filter { i -> i != q.good }; if (l.isEmpty()) q.good else l.pick() }
+            since = if (ans == q.good) 0 else since + 1
+            val s = min(W, H) * (if (Lv.band() == 0) 0.3f else 0.25f)
+            val x = rnd(W * 0.2f, W * 0.8f); val top = fieldTop() + s * 0.9f + rnd(0f, H * 0.08f)
+            val vy = -sqrt(2f * g * (H + s * 0.5f - top)); val tUp = -vy / g
+            val vx = (W / 2f - x) / (tUp * 2.2f) + rnd(-W * 0.05f, W * 0.05f)
+            val fr = FR[rndi(FR.size)]
+            val f = F(x, H + s * 0.5f, vx, vy, rnd(-20f, 20f), rnd(-40f, 40f), ans, fr.first, s); f.gen = qGen; fs.add(f)
+        }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFF3B2A5C.toInt(), 0xFF7A4E9E.toInt())
+        p.color = 0x22FFFFFF; for (i in 0 until 6) c.drawRect(0f, H * (0.18f + i * 0.14f), W.toFloat(), H * (0.18f + i * 0.14f) + dp(3f), p)
+        for (f in fs) drawFruit(c, f)
+        for (d in drops) { p.color = d.col; p.alpha = (min(1f, d.life * 2f) * 255).toInt(); c.drawCircle(d.x, d.y, dp(5f), p) }
+        p.alpha = 255
+        if (trail.size >= 2) { sp.color = 0xEEFFFFFF.toInt(); for (i in 1 until trail.size) { sp.strokeWidth = dp(2f + 8f * i / trail.size); c.drawLine(trail[i - 1][0], trail[i - 1][1], trail[i][0], trail[i][1], sp) } }
+        drawHud(c)
+    }
+    fun drawFruit(c: Canvas, f: F) {
+        val b = Img.photo(f.img)
+        if (f.cut) {
+            val off = f.ct * dp(90f); val al = (1f - f.ct / 1.6f).coerceIn(0f, 1f)
+            for (side in 0..1) {
+                c.save(); val sx = if (side == 0) -off else off
+                c.translate(f.x + sx, f.y + f.ct * f.ct * dp(120f)); c.rotate(f.rot + (if (side == 0) -1 else 1) * f.ct * 70f)
+                c.clipRect(if (side == 0) -f.s else 0f, -f.s, if (side == 0) 0f else f.s, f.s)
+                p.alpha = (al * 255).toInt()
+                if (b != null) c.drawBitmap(b, null, RectF(-f.s / 2, -f.s / 2, f.s / 2, f.s / 2), p) else { p.color = 0xFFE53935.toInt(); c.drawCircle(0f, 0f, f.s * 0.4f, p) }
+                p.alpha = 255; c.restore()
+            }
+            return
+        }
+        val sc = if (f.poof > 0f) 1f + f.poof * 0.4f else 1f; val al = if (f.poof > 0f) (1f - f.poof).coerceIn(0f, 1f) else 1f
+        c.save(); val sh = if (f.bad > 0f) sin(f.bad * 40f) * dp(6f) else 0f
+        c.translate(f.x + sh, f.y); c.scale(sc, sc)
+        c.save(); c.rotate(f.rot); p.alpha = (al * 255).toInt()
+        if (b != null) c.drawBitmap(b, null, RectF(-f.s / 2, -f.s / 2, f.s / 2, f.s / 2), p) else { p.color = 0xFFE53935.toInt(); c.drawCircle(0f, 0f, f.s * 0.4f, p) }
+        c.restore()
+        if (f.poof == 0f && f.gen == qGen && f.ans in q.opts.indices) {
+            val bs = f.s * 0.5f; val hl = hint && f.ans == q.good
+            p.alpha = 255; p.color = if (hl) K.GOLD else 0x55000000; c.drawCircle(0f, dp(2f), bs * 0.56f, p)
+            p.color = if (f.bad > 0f) 0xFFFFD6D6.toInt() else K.WHITE; c.drawCircle(0f, 0f, bs * 0.52f, p)
+            drawAns(c, q.opts[f.ans], 0f, 0f, bs)
+        }
+        p.alpha = 255; c.restore()
+    }
+    fun hitTest(x0: Float, y0: Float, x1: Float, y1: Float) {
+        for (f in fs) {
+            if (f.cut || f.poof > 0f || f.bad > 0.5f || f.gen != qGen) continue
+            val dx = x1 - x0; val dy = y1 - y0; val l2 = dx * dx + dy * dy
+            val tt = if (l2 < 1f) 0f else (((f.x - x0) * dx + (f.y - y0) * dy) / l2).coerceIn(0f, 1f)
+            val px = x0 + dx * tt; val py = y0 + dy * tt
+            if (hypot(f.x - px, f.y - py) < f.s * 0.42f) {
+                if (f.ans == q.good) {
+                    f.cut = true; f.ct = 0f; Snd.swoosh()
+                    val col = FR.firstOrNull { it.first == f.img }?.second ?: 0xFFE53935.toInt()
+                    for (i in 0 until 14) { val a = rnd(0f, 6.283f); val v = rnd(dp(80f), dp(260f)); drops.add(Drop(f.x, f.y, cos(a) * v, sin(a) * v - dp(80f), rnd(0.4f, 0.9f), col)) }
+                    right(f.x, f.y - f.s * 0.4f)
+                } else { f.bad = 1f; f.vy = min(f.vy, -dp(120f)); wrong() }
+                return
+            }
+        }
+    }
+    override fun touch(e: MotionEvent) {
+        if (over) return
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> { trail.clear(); trailT.clear(); trail.add(floatArrayOf(e.x, e.y)); trailT.add(SystemClock.uptimeMillis()); hitTest(e.x, e.y, e.x, e.y) }
+            MotionEvent.ACTION_MOVE -> { val l = trail.lastOrNull(); trail.add(floatArrayOf(e.x, e.y)); trailT.add(SystemClock.uptimeMillis()); if (l != null) hitTest(l[0], l[1], e.x, e.y) }
+        }
+    }
+}
+
+// ---------- اكسر التلج ----------
+class IceG(a: MainActivity) : NgSkin(a) {
+    override val title = G.t("اكسري التلج", "اكسر التلج"); override val titleKey = "t_ice"
+    override val lvk = "ice"; override val goKey = "ic_go"
+    class Shard(var x: Float, var y: Float, var vx: Float, var vy: Float, var rot: Float, val vr: Float, val s: Float, var life: Float)
+    class Pan(val r: RectF, val ans: Int) { val cracks = ArrayList<FloatArray>(); var ct = 0f; var broken = false; var bt = 0f; var shake = 0f; var small = 0f }
+    val pans = ArrayList<Pan>(); val shards = ArrayList<Shard>()
+    override fun nOpts(): Int = when (Lv.band()) { 0 -> if (Lv.t(lvk) < 0.5f) 2 else 3; 1 -> if (Lv.t(lvk) < 0.5f) 3 else 4; else -> if (Lv.t(lvk) < 0.4f) 4 else 6 }
+    override fun onNewQ() { build() }
+    override fun layoutField() { build() }
+    fun build() {
+        if (W == 0) return
+        pans.clear(); val n = q.opts.size; val cols = if (n <= 3) n else if (n == 4) 2 else 3; val rows = (n + cols - 1) / cols
+        val top = fieldTop() + dp(14f); val g = dp(14f); val avH = H - top - dp(18f)
+        val cw = (W - g * (cols + 1)) / cols; val ch = (avH - g * (rows - 1)) / rows; val s = min(cw, ch * 1.0f).coerceAtMost(dp(230f))
+        val totH = rows * s + (rows - 1) * g; val y0 = top + (avH - totH) / 2f
+        for (i in 0 until n) { val ri = i / cols; val inRow = min(cols, n - ri * cols); val rw = inRow * s + (inRow - 1) * g; val x1 = W / 2f + rw / 2f - (i % cols) * (s + g); val y = y0 + ri * (s + g); pans.add(Pan(RectF(x1 - s, y, x1, y + s), i)) }
+    }
+    fun crack(pn: Pan, x: Float, y: Float, n: Int, len: Float) {
+        for (k in 0 until n) {
+            var a = k * 6.283f / n + rnd(-0.3f, 0.3f); var cx = x; var cy = y; val seg = 5
+            val pts = FloatArray((seg + 1) * 2); pts[0] = cx; pts[1] = cy
+            for (s in 1..seg) { a += rnd(-0.45f, 0.45f); cx += cos(a) * len / seg; cy += sin(a) * len / seg; pts[s * 2] = cx.coerceIn(pn.r.left, pn.r.right); pts[s * 2 + 1] = cy.coerceIn(pn.r.top, pn.r.bottom) }
+            pn.cracks.add(pts)
+        }
+    }
+    override fun tick(dt: Float) {
+        for (pn in pans) {
+            if (pn.shake > 0f) pn.shake = max(0f, pn.shake - dt * 2.5f)
+            if (pn.small > 0f) { pn.small -= dt; if (pn.small <= 0f && !pn.broken && pn.ct == 0f) pn.cracks.clear() }
+            if (pn.ct > 0f && !pn.broken) { pn.ct += dt * 3f; if (pn.ct >= 1f) { pn.broken = true; pn.bt = 0f; Snd.pop()
+                for (i in 0 until 16) shards.add(Shard(rnd(pn.r.left, pn.r.right), rnd(pn.r.top, pn.r.bottom), rnd(-dp(120f), dp(120f)), rnd(-dp(220f), -dp(40f)), rnd(0f, 360f), rnd(-300f, 300f), rnd(dp(10f), pn.r.width() * 0.2f), 1.1f)) } }
+            if (pn.broken) pn.bt += dt
+        }
+        val it = shards.iterator(); while (it.hasNext()) { val s = it.next(); s.vy += dp(900f) * dt; s.x += s.vx * dt; s.y += s.vy * dt; s.rot += s.vr * dt; s.life -= dt; if (s.life <= 0f) it.remove() }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFDDF3FF.toInt(), 0xFF9FD3F5.toInt()); sparkleBg(c, 21, 20)
+        for (pn in pans) {
+            c.save(); if (pn.shake > 0f) c.translate(sin(pn.shake * 40f) * dp(6f), 0f)
+            val r = pn.r; val rad = r.width() * 0.16f
+            p.color = K.WHITE; c.drawRoundRect(r, rad, rad, p)
+            drawAns(c, q.opts[pn.ans], r.centerX(), r.centerY(), r.width() * 0.8f)
+            if (!pn.broken) {
+                p.shader = LinearGradient(r.left, r.top, r.right, r.bottom, 0xB8E3F6FF.toInt(), 0x9C8CCBEF.toInt(), Shader.TileMode.CLAMP); c.drawRoundRect(r, rad, rad, p); p.shader = null
+                p.color = 0x66FFFFFF; val st = Path(); st.moveTo(r.left + r.width() * 0.12f, r.bottom - r.height() * 0.3f); st.lineTo(r.left + r.width() * 0.32f, r.top + r.height() * 0.1f); st.lineTo(r.left + r.width() * 0.42f, r.top + r.height() * 0.1f); st.lineTo(r.left + r.width() * 0.22f, r.bottom - r.height() * 0.3f); st.close(); c.drawPath(st, p)
+                c.drawCircle(r.right - r.width() * 0.2f, r.top + r.height() * 0.2f, r.width() * 0.05f, p)
+                sp.style = Paint.Style.STROKE; sp.strokeWidth = dp(3f); sp.color = if (hint && pn.ans == q.good) K.GOLD else 0xCCFFFFFF.toInt(); c.drawRoundRect(r, rad, rad, sp)
+                val f = if (pn.ct > 0f) pn.ct.coerceIn(0f, 1f) else 1f
+                for (cr in pn.cracks) {
+                    val segs = cr.size / 2 - 1; val shown = max(1, (segs * f).toInt())
+                    for (s in 0 until shown) { sp.color = 0x993A7CA5.toInt(); sp.strokeWidth = dp(3.4f); c.drawLine(cr[s * 2], cr[s * 2 + 1], cr[s * 2 + 2], cr[s * 2 + 3], sp); sp.color = K.WHITE; sp.strokeWidth = dp(1.6f); c.drawLine(cr[s * 2], cr[s * 2 + 1], cr[s * 2 + 2], cr[s * 2 + 3], sp) }
+                }
+            } else { sp.style = Paint.Style.STROKE; sp.strokeWidth = dp(4f); sp.color = K.GOLD; c.drawRoundRect(r, rad, rad, sp) }
+            c.restore()
+        }
+        for (s in shards) { c.save(); c.translate(s.x, s.y); c.rotate(s.rot); p.color = 0xCCE3F6FF.toInt(); p.alpha = (min(1f, s.life) * 220).toInt(); val tr = Path(); tr.moveTo(0f, -s.s / 2); tr.lineTo(s.s / 2, s.s / 2); tr.lineTo(-s.s / 2, s.s / 3); tr.close(); c.drawPath(tr, p); p.alpha = 255; c.restore() }
+        drawHud(c)
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || over) return
+        if (pans.any { it.ct > 0f }) return
+        val pn = pans.firstOrNull { it.r.contains(e.x, e.y) } ?: return
+        if (pn.broken) return
+        if (pn.ans == q.good) { pn.cracks.clear(); crack(pn, e.x, e.y, 8, pn.r.width() * 0.7f); pn.ct = 0.001f; Snd.tap(1400.0); right(pn.r.centerX(), pn.r.top) }
+        else { crack(pn, e.x, e.y, 3, pn.r.width() * 0.22f); pn.small = 1.2f; pn.shake = 1f; Snd.tap(900.0); wrong() }
+        invalidate()
+    }
+}
+
+// ---------- العصفورة الطايرة ----------
+class FlyG(a: MainActivity) : NgSkin(a) {
+    override val title = "العصفورة الطايرة"; override val titleKey = "t_fly"
+    override val lvk = "fly"; override val goKey = "fl_go"
+    class Gate(var x: Float, val gaps: FloatArray, val gh: Float, val qi: Int) { var passed = false; var closed = -1; var ct = 0f }
+    val gates = ArrayList<Gate>(); var by = 0f; var vy = 0f; var ty = -1f; var flap = 0f; var bump = 0f; var qN = 0; var started = false
+    val follow: Boolean get() = Lv.band() == 0
+    override fun nOpts(): Int = if (Lv.band() == 2 && Lv.t(lvk) >= 0.4f) 3 else 2
+    fun br(): Float = min(W, H) * 0.075f
+    fun ww(): Float = min(W, H) * 0.16f
+    fun speed(): Float = dp(when (Lv.band()) { 0 -> 62f; 1 -> 82f; else -> 100f } + Lv.t(lvk) * 25f)
+    override fun layoutField() { if (by == 0f) by = (fieldTop() + H) / 2f }
+    override fun onNewQ() { qN++; spawn() }
+    fun spawn() {
+        if (W == 0) return
+        val n = q.opts.size; val top = fieldTop() + dp(6f); val bot = H - dp(46f); val seg = (bot - top) / n
+        val gh = min(seg * 0.72f, br() * (if (Lv.band() == 0) 4.4f else 3.4f))
+        val gaps = FloatArray(n) { top + seg * (it + 0.5f) }
+        val last = gates.lastOrNull(); val x0 = max(W + ww(), (last?.x ?: 0f) + W * 0.6f)
+        gates.add(Gate(x0, gaps, gh, qN))
+    }
+    fun cur(): Gate? = gates.firstOrNull { !it.passed && it.qi == qN }
+    override fun tick(dt: Float) {
+        if (!begun) return
+        flap += dt * 10f; if (bump > 0f) bump = max(0f, bump - dt * 2f)
+        val r = br(); val top = fieldTop() + r; val bot = H - dp(40f) - r
+        if (follow) { if (ty > 0f) by += (ty - by) * min(1f, dt * 4f) }
+        else if (started) { vy += dp(620f) * dt; vy = vy.coerceAtMost(dp(320f)); by += vy * dt }
+        if (by < top) { by = top; vy = abs(vy) * 0.3f }; if (by > bot) { by = bot; vy = -abs(vy) * 0.3f }
+        val bx = W * 0.26f; val sp0 = if (over) speed() * 1.6f else speed()
+        val moving = follow || started
+        for (g in gates) {
+            if (moving) g.x -= sp0 * dt
+            if (g.ct > 0f) g.ct = max(0f, g.ct - dt)
+        }
+        gates.removeAll { it.x + ww() < -W * 0.2f }
+        val g = cur() ?: return
+        if (g.x - ww() / 2 < bx + r * 0.8f && g.x + ww() / 2 > bx - r * 0.8f) {
+            var inGap = -1
+            for (i in g.gaps.indices) if (abs(by - g.gaps[i]) < g.gh / 2 - r * 0.55f) inGap = i
+            if (inGap == q.good && g.closed != inGap) { if (g.x < bx) { g.passed = true; right(bx, by - r) } }
+            else {
+                // مفيش موت: الحيطة بترجع لورا والعصفورة بتتزق بالراحة
+                g.x = bx + r + ww() / 2 + dp(70f) + (if (follow) dp(30f) else 0f); bump = 1f; vy = -dp(120f)
+                if (inGap >= 0) { g.closed = inGap; g.ct = 1.2f; Snd.boop(); miss++; if (miss >= 2) hint = true; val rq = miss % 2 == 0; vlater(300) { Snd.say("fl_no"); if (rq) vlater(1900) { askQ(q) } }   /* v35: السؤال كان بيتلغي لأن fl_no بيغيّر vgen */ } else Snd.tap(500.0)
+            }
+        }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFF8FD3FF.toInt(), 0xFFE6F7FF.toInt())
+        Sh.draw(c, Sh.CLOUD, RectF(W * 0.05f, H * 0.2f, W * 0.35f, H * 0.27f), 0xCCFFFFFF.toInt(), false)
+        Sh.draw(c, Sh.CLOUD, RectF(W * 0.6f, H * 0.33f, W * 0.95f, H * 0.41f), 0xAAFFFFFF.toInt(), false)
+        p.color = 0xFF8BCB5A.toInt(); c.drawRect(0f, H - dp(40f), W.toFloat(), H.toFloat(), p); p.color = 0xFF6FB043.toInt(); c.drawRect(0f, H - dp(40f), W.toFloat(), H - dp(34f), p)
+        val top = fieldTop(); val bot = H - dp(40f)
+        for (g in gates) {
+            val w = ww(); val l = g.x - w / 2; var y = top
+            val curQ = g.qi == qN && !g.passed
+            val bounds = ArrayList<Pair<Float, Float>>()
+            for (gc in g.gaps) { bounds.add(Pair(y, gc - g.gh / 2)); y = gc + g.gh / 2 }; bounds.add(Pair(y, bot))
+            for ((a0, a1) in bounds) if (a1 > a0 + 1f) {
+                p.shader = LinearGradient(l, 0f, l + w, 0f, intArrayOf(0xFF4CAF50.toInt(), 0xFF8BE36B.toInt(), 0xFF2E7D32.toInt()), null, Shader.TileMode.CLAMP)
+                c.drawRoundRect(RectF(l, a0, l + w, a1), dp(8f), dp(8f), p); p.shader = null
+                p.color = 0xFF2E7D32.toInt(); if (a0 > top + 1f) c.drawRoundRect(RectF(l - dp(5f), a0, l + w + dp(5f), a0 + dp(14f)), dp(5f), dp(5f), p); if (a1 < bot - 1f) c.drawRoundRect(RectF(l - dp(5f), a1 - dp(14f), l + w + dp(5f), a1), dp(5f), dp(5f), p)
+            }
+            if (curQ) for (i in g.gaps.indices) if (i < q.opts.size) {
+                val s = min(g.gh * 0.7f, w * 1.15f); val cx = g.x; val cy = g.gaps[i]
+                if (g.closed == i) { p.color = 0xCC8D6E63.toInt(); c.drawRoundRect(RectF(l, cy - g.gh / 2, l + w, cy + g.gh / 2), dp(6f), dp(6f), p); continue }
+                p.color = if (hint && i == q.good) K.GOLD else 0x55000000; c.drawCircle(cx, cy + dp(2f), s * 0.55f, p)
+                p.color = K.WHITE; c.drawCircle(cx, cy, s * 0.52f, p); drawAns(c, q.opts[i], cx, cy, s)
+            }
+        }
+        drawBird(c, W * 0.26f, by)
+        if (!follow && !started && begun) label(c, G.t("دوسي علشان تطير", "دوس علشان تطير"), W / 2f, H - dp(70f), dp(20f), K.PURPLE_D)
+        drawHud(c)
+    }
+    fun drawBird(c: Canvas, x: Float, y: Float) {
+        val r = br(); c.save(); c.translate(x + (if (bump > 0f) -bump * dp(10f) else 0f), y); c.rotate((vy / dp(320f) * 25f).coerceIn(-25f, 30f))
+        val wa = sin(flap) * 0.6f
+        p.color = 0xFF8D6E4A.toInt()
+        for (s in floatArrayOf(-1f, 1f)) { c.save(); c.rotate(s * 0f + wa * 40f * s, -r * 0.1f, -r * 0.2f); c.drawOval(RectF(-r * 1.25f, -r * 0.55f + s * r * 0.05f, -r * 0.05f, r * 0.15f), p); c.restore() }
+        p.color = K.WHITE; c.drawCircle(0f, 0f, r * 1.04f, p)
+        val b = Img.photo("sparrow") ?: Img.photo("bird")
+        if (b != null) { p.alpha = 255; Img.drawCover(c, b, RectF(-r, -r, r, r), r, p) } else { p.color = 0xFFFFB74D.toInt(); c.drawCircle(0f, 0f, r, p) }
+        sp.style = Paint.Style.STROKE; sp.color = K.GOLD; sp.strokeWidth = dp(2.5f); c.drawCircle(0f, 0f, r * 1.04f, sp)
+        p.color = 0xFFFFA000.toInt(); val bk = Path(); bk.moveTo(r * 0.95f, -r * 0.15f); bk.lineTo(r * 1.4f, 0f); bk.lineTo(r * 0.95f, r * 0.15f); bk.close(); c.drawPath(bk, p)
+        c.restore()
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN && !(follow && e.actionMasked == MotionEvent.ACTION_MOVE)) return
+        if (follow) { ty = e.y; return }
+        started = true; vy = -dp(300f); flap = 0f; Snd.tap(1100.0)
+    }
+}
+
+// ====================== ألعاب ٧-٨ الجديدة ======================
+/** أساس مشترك: سؤال + اختيارات في مستطيل، اهتزاز للغلط، من غير أي شاشة خسارة */
+abstract class NgOpts(a: MainActivity) : Screen(a) {
+    var q: NQs = NQ.add(RND, 3, 10)
+    val optR = ArrayList<RectF>(); val shake = FloatArray(6); val gone = BooleanArray(6)
+    var miss = 0; var hint = false; var busy = false
+    val bAsk = Btn(bEmoji("👂", K.GOLD)) { askQ(q) }
+    init { btns.add(bAsk) }
+    fun layAsk() { val m = topH * 0.12f; bAsk.r.set(topH * 1.25f, m, topH * 1.25f + (topH - 2 * m) * 1.1f, topH - m) }
+    fun layOpts(area: RectF, cols0: Int = 0) {
+        optR.clear(); val n = q.opts.size; if (n == 0 || area.width() <= 0f) return
+        val longTxt = q.opts.any { it.txt.length > 3 }
+        val cols = if (cols0 > 0) cols0 else if (longTxt) (if (n == 4) 2 else 1) else if (n <= 3) n else 2
+        val rows = (n + cols - 1) / cols; val g = dp(10f)
+        val cw = (area.width() - g * (cols - 1)) / cols; val ch = min((area.height() - g * (rows - 1)) / rows, if (longTxt) cw * 0.42f + dp(30f) else cw)
+        val totH = rows * ch + (rows - 1) * g; val y0 = area.top + (area.height() - totH) / 2f
+        for (i in 0 until n) { val ri = i / cols; val inRow = min(cols, n - ri * cols); val rw = inRow * cw + (inRow - 1) * g; val x1 = area.centerX() + rw / 2f - (i % cols) * (cw + g); val y = y0 + ri * (ch + g); optR.add(RectF(x1 - cw, y, x1, y + ch)) }
+    }
+    fun resetOpts() { for (i in shake.indices) { shake[i] = 0f; gone[i] = false }; miss = 0; hint = false }
+    fun drawOpts(c: Canvas, goodGlow: Boolean = true) {
+        for (i in 0 until min(q.opts.size, optR.size)) {
+            if (gone[i]) continue
+            val r = optR[i]; c.save(); c.translate(sin(shake[i] * 30f) * dp(7f) * shake[i], 0f)
+            box(c, r, K.WHITE, goodGlow && hint && i == q.good)
+            drawAns(c, q.opts[i], r.centerX(), r.centerY(), min(r.width(), r.height() * 1.6f) * 0.9f)
+            c.restore()
+        }
+    }
+    fun optAt(x: Float, y: Float): Int { for (i in 0 until min(q.opts.size, optR.size)) if (!gone[i] && optR[i].contains(x, y)) return i; return -1 }
+    fun shakeOpt(i: Int) { shake[i] = 1f; Snd.boop(); miss++; if (miss >= 2) hint = true; startAnim() }
+    override fun step(dt: Float): Boolean { var any = false; for (i in shake.indices) if (shake[i] > 0f) { shake[i] = max(0f, shake[i] - dt * 2f); any = true }; return tick(dt) || any }
+    open fun tick(dt: Float): Boolean = false
+}
+
+// ---------- المتاهة بالمفاتيح ----------
+class KeyMazeG(a: MainActivity) : NgOpts(a) {
+    override val title = "المتاهة بالمفاتيح"; override val titleKey = "t_keymaze"
+    val cells = ArrayList<RectF>(); val map = RectF(); val panel = RectF(); val qCard = RectF(); val keysR = RectF()
+    var doors = IntArray(0); var opened = BooleanArray(0); var pos = 0f; var target = 0; var atDoor = -1; var openT = 0f; var won = false; var chestT = 0f; var t = 0f; var firstAsk = true   /* v35 */
+    val COLS = 3; val ROWS = 4
+    init { setup(); later(300) { Snd.say("km_go") } }
+    fun setup() {
+        val n = COLS * ROWS; val dn = 3 + (Lv.t("keymaze") * 3f).toInt()
+        val l = ArrayList<Int>(); for (i in 0 until dn) l.add(1 + ((i + 0.5f) * (n - 1) / dn).toInt())
+        doors = l.distinct().toIntArray(); opened = BooleanArray(doors.size); pos = 0f; won = false; chestT = 0f; atDoor = -1; openT = 0f
+        goNext()
+    }
+    fun goNext() { val d = doors.indices.firstOrNull { !opened[it] }; target = if (d == null) COLS * ROWS - 1 else doors[d] - 1; startAnim() }
+    override fun layout() {
+        layAsk()
+        map.set(dp(12f), topH + dp(22f), W - dp(12f), topH + (H - topH) * 0.56f)
+        panel.set(dp(10f), map.bottom + dp(10f), W - dp(10f), H - dp(10f))
+        qCard.set(panel.left + dp(10f), panel.top + dp(10f), panel.right - dp(10f), panel.top + panel.height() * 0.36f)
+        keysR.set(panel.left + dp(10f), qCard.bottom + dp(10f), panel.right - dp(10f), panel.bottom - dp(10f))
+        cells.clear(); val cw = map.width() / COLS; val ch = map.height() / ROWS; val s = min(cw, ch) * 0.78f
+        for (r in 0 until ROWS) for (k in 0 until COLS) { val col = if (r % 2 == 0) k else COLS - 1 - k; val cx = map.right - cw * (col + 0.5f); val cy = map.top + ch * (r + 0.5f); cells.add(RectF(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2)) }
+        layOpts(keysR, if (q.opts.any { it.txt.length > 3 }) 1 else 3)
+    }
+    fun cellPos(f: Float): PointF { val i = f.toInt().coerceIn(0, cells.size - 1); val j = (i + 1).coerceAtMost(cells.size - 1); val fr = f - i; return PointF(cells[i].centerX() + (cells[j].centerX() - cells[i].centerX()) * fr, cells[i].centerY() + (cells[j].centerY() - cells[i].centerY()) * fr) }
+    override fun tick(dt: Float): Boolean {
+        t += dt
+        if (cells.isEmpty()) return true
+        if (openT > 0f) { openT += dt; if (openT > 0.7f) { openT = 0f; atDoor = -1; goNext() }; return true }
+        if (won) { chestT += dt; return true }
+        if (atDoor < 0) { if (pos < target) pos = min(target.toFloat(), pos + dt * 2.2f); if (pos >= target) arrive() }
+        return true
+    }
+    fun arrive() {
+        if (target >= cells.size - 1) { won = true; chestT = 0f; Snd.chime(); vlater(400) { Snd.say("km_win") }; later(1600) { Lv.up("keymaze"); a.fx.celebrate(null, true, true) }; later(5200) { setup(); layout(); invalidate() }; return }
+        atDoor = doors.indexOfFirst { it - 1 == target && !opened[doors.indexOf(it)] }
+        if (atDoor < 0) { goNext(); return }
+        q = NQ.make(2, 3, RND, Lv.t("keymaze")); resetOpts(); layOpts(keysR, if (q.opts.any { it.txt.length > 3 }) 1 else 3)
+        if (firstAsk) { firstAsk = false; val d0 = atDoor; later(4300) { if (atDoor == d0 && openT == 0f) askQ(q) } } else vlater(300) { askQ(q) }   /* v35: أول سؤال كان بيقطع km_go أو بيتلغي */
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFEDE3D1.toInt(), 0xFFD8C3A0.toInt())
+        if (cells.isEmpty()) return
+        // الممرات
+        for (i in 0 until cells.size - 1) {
+            val a0 = cells[i]; val b0 = cells[i + 1]; val w = a0.width() * 0.34f
+            p.color = 0xFFB9A07A.toInt()
+            if (abs(a0.centerY() - b0.centerY()) < 1f) c.drawRect(min(a0.centerX(), b0.centerX()), a0.centerY() - w / 2, max(a0.centerX(), b0.centerX()), a0.centerY() + w / 2, p)
+            else c.drawRect(a0.centerX() - w / 2, min(a0.centerY(), b0.centerY()), a0.centerX() + w / 2, max(a0.centerY(), b0.centerY()), p)
+        }
+        for (i in cells.indices) { val r = cells[i]; p.color = if (i <= pos.toInt()) 0xFFF6EBD6.toInt() else 0xFFE4D3B4.toInt(); c.drawRoundRect(r, r.width() * 0.2f, r.width() * 0.2f, p); sp.style = Paint.Style.STROKE; sp.color = 0xFF9C805A.toInt(); sp.strokeWidth = dp(2f); c.drawRoundRect(r, r.width() * 0.2f, r.width() * 0.2f, sp) }
+        // الأبواب
+        for (d in doors.indices) {
+            val i = doors[d]; val a0 = cells[i - 1]; val b0 = cells[i]; val mx = (a0.centerX() + b0.centerX()) / 2f; val my = (a0.centerY() + b0.centerY()) / 2f
+            val horiz = abs(a0.centerY() - b0.centerY()) < 1f; val dw = a0.width() * 0.42f; val th = a0.width() * 0.16f
+            val open = opened[d]; val f = if (atDoor == d && openT > 0f) (openT / 0.7f).coerceIn(0f, 1f) else if (open) 1f else 0f
+            val rr = if (horiz) RectF(mx - th / 2, my - dw / 2, mx + th / 2, my + dw / 2) else RectF(mx - dw / 2, my - th / 2, mx + dw / 2, my + th / 2)
+            c.save(); if (f > 0f) { c.scale(if (horiz) 1f else 1f - f * 0.85f, if (horiz) 1f - f * 0.85f else 1f, if (horiz) mx else rr.left, if (horiz) rr.top else my) }
+            p.color = 0xFF8D5524.toInt(); c.drawRoundRect(rr, dp(4f), dp(4f), p); p.color = 0xFF6B3E17.toInt(); c.drawRoundRect(RectF(rr.left + dp(2f), rr.top + dp(2f), rr.right - dp(2f), rr.bottom - dp(2f)), dp(3f), dp(3f), p)
+            if (f == 0f) { p.color = K.GOLD; c.drawCircle(mx, my, th * 0.3f, p) }
+            c.restore()
+        }
+        // الكنز
+        val last = cells[cells.size - 1]; val gb = Img.photo("gift")
+        val gs = last.width() * 0.62f * (if (won) 1f + 0.12f * sin(chestT * 8f) else 1f)
+        if (gb != null) { p.alpha = 255; Img.drawCover(c, gb, RectF(last.centerX() - gs / 2, last.centerY() - gs / 2, last.centerX() + gs / 2, last.centerY() + gs / 2), gs * 0.18f, p) } else Sh.draw(c, Sh.STAR, RectF(last.centerX() - gs / 2, last.centerY() - gs / 2, last.centerX() + gs / 2, last.centerY() + gs / 2), K.GOLD, false)
+        // الطفل (شكله من «شكلي»)
+        val pp = cellPos(pos); val bob = if (atDoor < 0 && !won && pos < target) sin(t * 14f) * dp(2f) else 0f
+        Av.draw(c, pp.x, pp.y - last.width() * 0.08f + bob, last.width() * 0.62f)
+        // اللوحة اللي تحت
+        box(c, panel, 0xFFFFF7E8.toInt())
+        if (atDoor >= 0 && openT == 0f) {
+            if (q.show.isEmpty() && q.pic.isEmpty()) label(c, "🔑", qCard.centerX(), qCard.centerY(), qCard.height() * 0.6f) else drawQBanner(c, q, qCard)
+            drawOpts(c)
+            for (i in 0 until min(q.opts.size, optR.size)) if (!gone[i]) emoji(c, "🔑", optR[i].left + dp(16f), optR[i].top + dp(14f), dp(16f))
+        } else label(c, if (won) G.t("وصلتي للكنز!", "وصلت للكنز!") else "🚶 …", panel.centerX(), panel.centerY(), dp(24f), K.PURPLE_D)
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || atDoor < 0 || openT > 0f) return
+        val i = optAt(e.x, e.y); if (i < 0) return
+        if (i == q.good) { Snd.ding(); opened[atDoor] = true; openT = 0.001f; a.fx.celebrate(null, true, false); startAnim() }
+        else { shakeOpt(i); if (miss == 1) vlater(500) { askQ(q) } }
+        invalidate()
+    }
+}
+
+// ---------- جاوب واكسب ----------
+class QuizShowG(a: MainActivity) : NgOpts(a) {
+    override val title = G.t("جاوبي واكسبي", "جاوب واكسب"); override val titleKey = "t_quizshow"
+    val N = 10; var stage = 0; var halfUsed = false; var anim = 0f; var won = false
+    val ladder = RectF(); val card = RectF(); val area = RectF()
+    val bHalf = Btn({ c, r, b -> box(c, r, if (halfUsed) 0xFFBDBDBD.toInt() else 0xFFFF8A3D.toInt(), b.sel); label(c, "50:50", r.centerX(), r.centerY(), r.height() * 0.38f) }) { half() }
+    init { btns.add(bHalf); next(false); later(300) { Snd.say("qs_go"); vlater(4200) { askQ(q) } } }
+    fun best(): Int = Stars.sp?.getInt("qs_best", 0) ?: 0
+    fun qFor(s: Int): NQs = when (s) { 0, 1 -> NQ.add(RND, 4, 10, true); 2, 3 -> NQ.add(RND, 4, 10, false); 4 -> NQ.add(RND, 4, 20, true); 5 -> NQ.add(RND, 4, 20, false); 6 -> NQ.spell(RND, 4); 7 -> NQ.mult(RND, 4, 2, 5); 8 -> NQ.mult(RND, 4, 3, 9); else -> NQ.mult(RND, 4, 6, 9) }
+    fun next(ask: Boolean = true) { q = qFor(stage); resetOpts(); busy = false; if (W > 0) layOpts(area, 2); if (ask) vlater(400) { askQ(q) } }
+    fun half() {
+        if (halfUsed || busy) return; halfUsed = true
+        val bad = q.opts.indices.filter { it != q.good && !gone[it] }.shuffled(RND).take(2); for (i in bad) gone[i] = true
+        Snd.magic(); vlater(200) { Snd.say("qs_half") }; invalidate()
+    }
+    override fun layout() {
+        layAsk()
+        ladder.set(dp(10f), topH + dp(12f), dp(10f) + min(W * 0.26f, dp(120f)), H - dp(76f))
+        bHalf.r.set(ladder.left, H - dp(68f), ladder.right, H - dp(12f))
+        card.set(ladder.right + dp(12f), topH + dp(12f), W - dp(10f), topH + (H - topH) * 0.36f)
+        area.set(card.left, card.bottom + dp(12f), card.right, H - dp(12f))
+        layOpts(area, 2)
+    }
+    override fun tick(dt: Float): Boolean { if (anim > 0f) anim = max(0f, anim - dt * 2f); return anim > 0f }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFF1F1446.toInt(), 0xFF3B1E6E.toInt())
+        // السلم
+        val rh = ladder.height() / N
+        for (i in 0 until N) {
+            val r = RectF(ladder.left, ladder.bottom - rh * (i + 1) + dp(2f), ladder.right, ladder.bottom - rh * i - dp(2f))
+            val cur = i == stage; val done = i < stage
+            p.color = if (cur) K.GOLD else if (done) 0xFF2EC4B6.toInt() else 0x33FFFFFF; c.drawRoundRect(r, r.height() * 0.4f, r.height() * 0.4f, p)
+            label(c, if (i == N - 1) "🏆" else (i + 1).toString(), r.centerX(), r.centerY(), r.height() * 0.55f, if (cur) K.INK else K.WHITE)
+        }
+        val bst = best(); if (bst > 0) { val y = ladder.bottom - rh * bst.coerceAtMost(N); sp.style = Paint.Style.STROKE; sp.color = 0xFFFF6FB5.toInt(); sp.strokeWidth = dp(3f); c.drawLine(ladder.left - dp(4f), y, ladder.right + dp(4f), y, sp) }
+        if (won) { label(c, "🏆", (card.left + card.right) / 2f, H * 0.45f, min(W, H) * 0.3f); return }
+        box(c, card, K.WHITE)
+        if (q.pic.isNotEmpty() || q.show.isNotEmpty()) drawQBanner(c, q, RectF(card.left + dp(6f), card.top + dp(6f), card.right - dp(6f), card.bottom - dp(6f)))
+        label(c, "سؤال " + (stage + 1).toString() + " / " + N.toString(), card.centerX(), card.top - dp(0f) + dp(14f), dp(13f), 0xFF8A6FB0.toInt())
+        drawOpts(c)
+        val letters = arrayOf("أ", "ب", "ج", "د")
+        for (i in 0 until min(q.opts.size, optR.size)) if (!gone[i]) { val r = optR[i]; p.color = 0xFF3B1E6E.toInt(); c.drawCircle(r.right - dp(16f), r.top + dp(16f), dp(11f), p); label(c, letters[i], r.right - dp(16f), r.top + dp(16f), dp(13f), K.WHITE) }
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || busy || won) return
+        val i = optAt(e.x, e.y); if (i < 0) return
+        busy = true
+        if (i == q.good) {
+            Snd.ding(); stage++; anim = 1f
+            if (stage > best()) Stars.sp?.edit()?.putInt("qs_best", stage)?.apply()
+            if (stage >= N) {
+                won = true; Snd.chime(); vlater(300) { Snd.say("qs_win") }; later(1500) { Lv.up("quizshow"); a.fx.celebrate(null, true, true) }
+                later(5600) { won = false; stage = 0; halfUsed = false; next() }
+            } else { if (stage % 3 == 0) a.fx.celebrate(null, true, true) else a.fx.celebrate(null, true, false); later(2300) { next() } }
+        } else {
+            shake[i] = 1f; Snd.boop(); startAnim()
+            val was = stage; stage = max(0, stage - 1)
+            vlater(450) { Snd.say("qs_down") }
+            later(if (was > 0) 2600 else 2400) { next() }
+        }
+        invalidate()
+    }
+}
+
+// ---------- المحقق الصغير ----------
+class DetectiveG(a: MainActivity) : Screen(a) {
+    override val title = G.t("المحققة الصغيرة", "المحقق الصغير"); override val titleKey = "t_detective"
+    class DA(val k: String, val v: IntArray)   // رجلين، بيطير، مية، مزرعة، كبير، مخطط (-1 = مش أكيد فمايتسألش عنه)
+    val POOL = arrayOf(
+        DA("cat", intArrayOf(4, 0, 0, -1, 0, -1)), DA("dog", intArrayOf(4, 0, 0, -1, -1, 0)), DA("rabbit", intArrayOf(4, 0, 0, 1, 0, 0)),
+        DA("cow", intArrayOf(4, 0, 0, 1, 1, 0)), DA("sheep", intArrayOf(4, 0, 0, 1, -1, 0)), DA("horse", intArrayOf(4, 0, 0, 1, 1, 0)),
+        DA("lion", intArrayOf(4, 0, 0, 0, 1, 0)), DA("tiger", intArrayOf(4, 0, 0, 0, 1, 1)), DA("elephant", intArrayOf(4, 0, 0, 0, 1, 0)),
+        DA("zebra", intArrayOf(4, 0, 0, 0, 1, 1)), DA("giraffe", intArrayOf(4, 0, 0, 0, 1, 0)), DA("bear", intArrayOf(4, 0, 0, 0, 1, 0)),
+        DA("fish", intArrayOf(0, 0, 1, 0, 0, -1)), DA("whale", intArrayOf(0, 0, 1, 0, 1, 0)), DA("dolphin", intArrayOf(0, 0, 1, 0, 1, 0)),
+        DA("owl", intArrayOf(2, 1, 0, 0, 0, 0)), DA("hen", intArrayOf(2, 0, 0, 1, 0, 0)), DA("chick", intArrayOf(2, 0, 0, 1, 0, 0)),
+        DA("rooster", intArrayOf(2, 0, 0, 1, 0, 0)), DA("bee", intArrayOf(6, 1, 0, -1, 0, 1)), DA("sparrow", intArrayOf(2, 1, 0, 0, 0, 0)),
+        DA("goat", intArrayOf(4, 0, 0, 1, -1, 0)), DA("frog", intArrayOf(4, 0, -1, 0, 0, 0)))
+    val AK = arrayOf("dt_l", "dt_f", "dt_w", "dt_m", "dt_s", "dt_t")
+    fun ck(at: Int, v: Int): String = if (at == 0) "dt_l$v" else AK[at] + v
+    var cands = ArrayList<DA>(); var target = 0; var clues = ArrayList<IntArray>(); var shown = 1; var won = false; var rounds = 0
+    val cardR = ArrayList<RectF>(); val clueR = ArrayList<RectF>(); val shake = FloatArray(4)
+    val bMore = Btn({ c, r, b -> box(c, r, if (shown < 3) K.TEAL else 0xFFBDBDBD.toInt(), b.sel); label(c, "🔍 " + "دليل كمان", r.centerX(), r.centerY(), r.height() * 0.36f) }) { more() }
+    init { btns.add(bMore); gen(); later(300) { Snd.say("dt_go"); vlater(3300) { sayClue(0) } } }
+    fun txt(k: String): String = Tts.KEYS[k]?.invoke() ?: k
+    fun ok(d: DA, cl: IntArray) = d.v[cl[0]] == cl[1]
+    fun gen() {
+        val n = if (Lv.t("detective") < 0.5f) 3 else 4
+        for (tries in 0 until 400) {
+            val cs = POOL.toList().shuffled(RND).take(n)
+            val tg = cs[0]
+            val avail = (0 until 6).filter { tg.v[it] >= 0 }.map { intArrayOf(it, tg.v[it]) }.shuffled(RND)
+            if (avail.size < 3) continue
+            var found: List<IntArray>? = null
+            loop@ for (i in avail.indices) for (j in avail.indices) for (k in avail.indices) {
+                if (i == j || j == k || i == k) continue
+                val set = listOf(avail[i], avail[j], avail[k])
+                val elimAll = cs.drop(1).all { d -> set.any { cl -> d.v[cl[0]] >= 0 && d.v[cl[0]] != cl[1] } }
+                if (!elimAll) continue
+                val two = cs.drop(1).all { d -> set.take(2).any { cl -> d.v[cl[0]] >= 0 && d.v[cl[0]] != cl[1] } }
+                val oneUseful = cs.drop(1).any { d -> d.v[set[0][0]] >= 0 && d.v[set[0][0]] != set[0][1] }
+                if (!two && oneUseful) { found = set; break@loop }
+            }
+            if (found == null) continue
+            val order = cs.shuffled(RND); cands = ArrayList(order); target = order.indexOf(tg); clues = ArrayList(found); shown = 1; won = false
+            for (i in shake.indices) shake[i] = 0f
+            if (W > 0) layout(); return
+        }
+        // احتياطي (نادر جدًا)
+        cands = arrayListOf(POOL[15], POOL[6], POOL[12]); target = 0; clues = arrayListOf(intArrayOf(1, 1), intArrayOf(0, 2), intArrayOf(2, 0)); shown = 1; won = false
+    }
+    fun sayClue(i: Int) { if (i < clues.size) Snd.say(ck(clues[i][0], clues[i][1])) }
+    fun more() { if (won || shown >= 3) return; shown++; sayClue(shown - 1); layout(); invalidate() }
+    override fun layout() {
+        if (W == 0) return
+        val n = cands.size; val g = dp(10f); val top = topH + dp(36f); val cw = (W - g * (n + 1)) / n; val s = min(cw, (H - topH) * 0.3f)
+        cardR.clear(); val rw = n * s + (n - 1) * g; for (i in 0 until n) { val x1 = W / 2f + rw / 2f - i * (s + g); cardR.add(RectF(x1 - s, top, x1, top + s)) }
+        val ct = top + s + dp(16f); val chh = min(dp(58f), (H - ct - dp(90f)) / 3f)
+        clueR.clear(); for (i in 0 until 3) clueR.add(RectF(dp(14f), ct + i * (chh + dp(8f)), W - dp(14f), ct + i * (chh + dp(8f)) + chh))
+        bMore.r.set(W * 0.22f, H - dp(74f), W * 0.78f, H - dp(16f)); bMore.visible = shown < 3 && !won
+    }
+    override fun step(dt: Float): Boolean { var any = false; for (i in shake.indices) if (shake[i] > 0f) { shake[i] = max(0f, shake[i] - dt * 2f); any = true }; return any }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFFFF3D9.toInt(), 0xFFE8DCC6.toInt())
+        levelPips(c, Lv.max(), Lv.get("detective"), topH + dp(9f))
+        label(c, "مين الحيوان؟", W / 2f, topH + dp(24f), dp(18f), K.PURPLE_D)
+        for (i in cardR.indices) {
+            val r = cardR[i]; c.save(); c.translate(sin(shake[i] * 30f) * dp(7f) * shake[i], 0f)
+            box(c, r, if (won && i == target) 0xFFFFF1B8.toInt() else K.WHITE, won && i == target)
+            val b = Img.photo(cands[i].k); if (b != null) { p.alpha = 255; val m = r.width() * 0.08f; Img.drawCover(c, b, RectF(r.left + m, r.top + m, r.right - m, r.bottom - m), r.width() * 0.18f, p) }
+            if (!won) { val bad = (0 until shown).any { k -> val cl = clues[k]; cands[i].v[cl[0]] >= 0 && cands[i].v[cl[0]] != cl[1] }; if (bad) { p.color = 0x99FFFFFF.toInt(); c.drawRoundRect(r, r.width() * 0.28f, r.width() * 0.28f, p) } }
+            c.restore()
+        }
+        for (i in clueR.indices) {
+            val r = clueR[i]
+            if (i < shown) { box(c, r, 0xFFFFFFFF.toInt()); emoji(c, "🔍", r.right - r.height() * 0.5f, r.centerY(), r.height() * 0.5f); label(c, txt(ck(clues[i][0], clues[i][1])), (r.left + r.right - r.height()) / 2f, r.centerY(), min(r.height() * 0.42f, dp(22f)), K.PURPLE_D) }
+            else { p.color = 0x22000000; c.drawRoundRect(r, r.height() * 0.3f, r.height() * 0.3f, p); label(c, "؟", r.centerX(), r.centerY(), r.height() * 0.5f, 0xFF9E8E7A.toInt()) }
+        }
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || won) return
+        val i = cardR.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
+        if (i == target) {
+            won = true; Snd.ding(); rounds++; bMore.visible = false
+            val k = "o_" + cands[i].k; if (Snd.has(k)) vlater(300) { Snd.say(k) }
+            later(1200) { if (rounds % 3 == 0) { Lv.up("detective"); a.fx.celebrate(null, true, true) } else a.fx.celebrate(null, true, false) }
+            later(4200) { gen(); layout(); invalidate(); vlater(200) { sayClue(0) } }
+        } else {
+            shake[i] = 1f; Snd.boop(); startAnim()
+            val bad = (0 until shown).firstOrNull { k -> val cl = clues[k]; cands[i].v[cl[0]] >= 0 && cands[i].v[cl[0]] != cl[1] }
+            if (bad != null) { vlater(350) { Snd.say("dt_no"); vlater(1950) { sayClue(bad) } }   /* v35: الدليل كان بيتلغي بعد dt_no */ } else vlater(350) { Snd.say("dt_more") }
+        }
+        invalidate()
+    }
+}
+
+// ---------- تحدي النهارده (٥ أسئلة جديدة كل يوم) ----------
+class DailyG(a: MainActivity) : NgOpts(a) {
+    override val title = "تحدي النهارده"; override val titleKey = "t_daily"
+    val day: String = SimpleDateFormat("yyyyMMdd", Locale.US).format(Date())
+    val qs = ArrayList<NQs>(); var idx = 0; var score = 0; var first = true; var t0 = 0L; var done = false; var secs = 0; var newBest = false
+    val res = BooleanArray(5); val card = RectF(); val area = RectF()
+    val bAgain = Btn(bText(G.t("العبي تاني", "العب تاني"), 0xFF2EC4B6.toInt(), 0.36f)) { restart() }
+    init { btns.add(bAgain); bAgain.visible = false; build(); later(300) { Snd.say("dc_go"); vlater(3800) { askQ(q) } } }
+    fun sp() = Stars.sp
+    fun best(): Int = if (sp()?.getString("dc_date", "") == day) sp()?.getInt("dc_best", -1) ?: -1 else -1
+    fun bestT(): Int = if (sp()?.getString("dc_date", "") == day) sp()?.getInt("dc_bt", 0) ?: 0 else 0
+    fun build() {
+        val r = Random(day.toLong() * 7919L + 17L); qs.clear()
+        val kinds = mutableListOf(0, 1, 2, 3, 4); java.util.Collections.shuffle(kinds, r)
+        for (k in kinds) qs.add(when (k) { 0 -> NQ.add(r, 3, 20, true); 1 -> NQ.add(r, 3, 20, false); 2 -> NQ.mult(r, 3, 2, 5); 3 -> NQ.spell(r, 3); else -> NQ.mult(r, 3, 4, 9) })
+        idx = 0; score = 0; first = true; done = false; newBest = false; for (i in res.indices) res[i] = false; q = qs[0]; resetOpts(); t0 = SystemClock.uptimeMillis()
+        if (W > 0) layout()
+    }
+    fun restart() { bAgain.visible = false; build(); invalidate(); vlater(300) { askQ(q) } }
+    override fun layout() {
+        layAsk()
+        card.set(dp(12f), topH + dp(40f), W - dp(12f), topH + (H - topH) * 0.38f)
+        area.set(dp(12f), card.bottom + dp(12f), W - dp(12f), H - dp(14f))
+        layOpts(area)
+        bAgain.r.set(W * 0.2f, H * 0.72f, W * 0.8f, H * 0.72f + dp(64f))
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFE3F7F1.toInt(), 0xFFD6E6FF.toInt())
+        // ٥ دواير للتقدم
+        val s = dp(22f); val g = dp(10f); val tot = 5 * s + 4 * g; var x = W / 2f + tot / 2f - s
+        for (i in 0 until 5) { p.color = if (i < idx || done) (if (res[i]) 0xFF4CC93F.toInt() else 0xFFFFB067.toInt()) else if (i == idx) K.GOLD else 0x33000000; c.drawCircle(x + s / 2, topH + dp(20f), s / 2, p); label(c, (i + 1).toString(), x + s / 2, topH + dp(20f), s * 0.55f, K.WHITE); x -= s + g }
+        if (done) {
+            val r = RectF(dp(20f), topH + dp(50f), W - dp(20f), H * 0.68f); box(c, r, K.WHITE)
+            label(c, score.toString() + " / 5", r.centerX(), r.top + r.height() * 0.3f, r.height() * 0.22f, K.PURPLE_D)
+            label(c, secs.toString() + " " + "ثانية", r.centerX(), r.top + r.height() * 0.52f, r.height() * 0.08f, 0xFF8A6FB0.toInt())
+            val b = best(); label(c, (if (newBest) "🏅 " else "") + "أحسن نتيجة النهارده: " + (if (b < 0) "-" else "$b / 5"), r.centerX(), r.top + r.height() * 0.7f, r.height() * 0.075f, K.PURPLE_D)
+            label(c, "بكرة فيه 5 أسئلة جديدة", r.centerX(), r.top + r.height() * 0.86f, r.height() * 0.06f, 0xFF8A6FB0.toInt())
+            return
+        }
+        box(c, card, K.WHITE)
+        drawQBanner(c, q, RectF(card.left + dp(6f), card.top + dp(6f), card.right - dp(6f), card.bottom - dp(6f)))
+        drawOpts(c)
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || done || busy) return
+        val i = optAt(e.x, e.y); if (i < 0) return
+        if (i == q.good) {
+            Snd.ding(); res[idx] = first; if (first) score++; busy = true
+            later(900) {
+                busy = false; idx++; first = true
+                if (idx >= 5) finish() else { q = qs[idx]; resetOpts(); layOpts(area); invalidate(); vlater(200) { askQ(q) } }
+            }
+        } else { first = false; shakeOpt(i); if (miss == 1) vlater(500) { askQ(q) } }
+        invalidate()
+    }
+    fun finish() {
+        done = true; secs = ((SystemClock.uptimeMillis() - t0) / 1000L).toInt(); bAgain.visible = true
+        val b = best(); val bt = bestT()
+        newBest = b < 0 || score > b || (score == b && secs < bt)
+        if (newBest) sp()?.edit()?.putString("dc_date", day)?.putInt("dc_best", score)?.putInt("dc_bt", secs)?.apply()
+        val firstToday = sp()?.getString("dc_star", "") != day
+        if (firstToday) sp()?.edit()?.putString("dc_star", day)?.apply()
+        a.fx.celebrate(null, true, firstToday)
+        val k = if (score == 5) "dc_full" else if (newBest && b >= 0) "dc_best" else "dc_again"
+        later(2600) { Snd.sayAfter(k) }
+        invalidate()
+    }
+}
+
+// ====================== شكلي (اختيار الأفاتار) ======================
+class AvatarScreen(a: MainActivity) : Screen(a) {
+    override val title = "شكلي"; override val titleKey = "t_avatar"
+    override val keepColors = true
+    val prev = RectF()
+    val sexB = ArrayList<Btn>(); val hairB = ArrayList<Btn>(); val hcB = ArrayList<Btn>(); val skB = ArrayList<Btn>(); val shB = ArrayList<Btn>()
+    val bDone = Btn(bText("تمام ✓", 0xFF4CC93F.toInt(), 0.4f)) { done() }
+    fun hairKey() = if (Av.girl()) "av_hair_g" else "av_hair_b"
+    init {
+        sexB.add(Btn(bText("بنت", 0xFFFF6FB5.toInt(), 0.4f)) { Av.set("av_sex", 1); sync() }); sexB.add(Btn(bText("ولد", 0xFF3D8BFF.toInt(), 0.4f)) { Av.set("av_sex", 0); sync() })
+        for (i in 0 until 5) { val k = i; hairB.add(Btn({ c, r, b -> box(c, r, K.WHITE, b.sel); c.save(); c.clipRect(r); Av.draw(c, r.centerX(), r.centerY() + r.height() * 0.12f, min(r.width(), r.height()) * 0.95f, hair = k); c.restore() }) { Av.set(hairKey(), k); sync() }) }
+        for (i in Av.HAIR_C.indices) { val k = i; hcB.add(Btn(bSwatch(Av.HAIR_C[i])) { Av.set("av_hcol", k); sync() }) }
+        for (i in Av.SKIN.indices) { val k = i; skB.add(Btn(bSwatch(Av.SKIN[i])) { Av.set("av_skin", k); sync() }) }
+        for (i in Av.SHIRT.indices) { val k = i; shB.add(Btn(bSwatch(Av.SHIRT[i])) { Av.set("av_shirt", k); sync() }) }
+        btns.addAll(sexB); btns.addAll(hairB); btns.addAll(hcB); btns.addAll(skB); btns.addAll(shB); btns.add(bDone)
+        sync(); later(300) { Snd.say("av_go") }
+    }
+    fun sync() {
+        val g = Av.girl(); sexB[0].sel = g; sexB[1].sel = !g
+        val h = Av.gi(hairKey(), 0); for (i in hairB.indices) hairB[i].sel = i == h
+        val hc = Av.gi("av_hcol", 1); for (i in hcB.indices) hcB[i].sel = i == hc
+        val sk = Av.gi("av_skin", 1); for (i in skB.indices) skB[i].sel = i == sk
+        val sh = Av.gi("av_shirt", if (g) 0 else 2); for (i in shB.indices) shB[i].sel = i == sh
+        invalidate()
+    }
+    override fun layout() {
+        val top = topH + dp(6f); val ph = (H - top) * 0.3f
+        prev.set(W * 0.25f, top, W * 0.75f, top + ph)
+        val rest = H - prev.bottom - dp(10f); val rh = rest / 6.2f; var y = prev.bottom + dp(6f)
+        row(sexB, y, y + rh * 0.8f, dp(10f), dp(140f)); y += rh
+        row(hairB, y, y + rh * 0.95f, dp(6f), rh * 1.1f); y += rh * 1.05f
+        row(hcB, y, y + rh * 0.8f, dp(4f), rh * 0.9f); y += rh
+        row(skB, y, y + rh * 0.8f, dp(4f), rh * 0.9f); y += rh
+        row(shB, y, y + rh * 0.8f, dp(3f), rh * 0.9f); y += rh * 1.05f
+        bDone.r.set(W * 0.25f, y, W * 0.75f, min(H - dp(8f), y + rh * 0.9f))
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFFFF0F7.toInt(), 0xFFE6F0FF.toInt())
+        p.color = 0x55FFFFFF; c.drawCircle(prev.centerX(), prev.centerY(), prev.height() * 0.48f, p)
+        Av.draw(c, prev.centerX(), prev.centerY() + prev.height() * 0.02f, prev.height() * 0.85f)
+        if (Kid.name.isNotEmpty()) label(c, Kid.name, prev.centerX(), prev.bottom - dp(4f), dp(18f), K.PURPLE_D)
+    }
+    fun done() { if (!Av.on()) Av.set("av_sex", Av.gi("av_sex", -1)); Snd.say("av_ok"); a.fx.celebrate(Kid.praise(G.t("حلوة أوي!", "حلو أوي!")), false, false); later(3300) { a.goHome() }   /* v35: av_ok كان بيتقطع */ }
+}
+
+// ====================== شهادة التقدير ======================
+object Cert {
+    fun level(): Int = Stars.NEED.count { it <= Stars.count() }
+    fun seen(): Int = Stars.sp?.getInt("cert_seen", 0) ?: 0
+    fun fresh(): Boolean = level() > seen()
+    /** حفظ PNG في Pictures/A2R Kids (زي الرسومات) + بيرجّع Uri للمشاركة */
+    fun export(a: MainActivity, b: Bitmap, done: (android.net.Uri?) -> Unit) {
+        val name = "A2R_cert_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date()) + ".png"
+        try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val cv = ContentValues(); cv.put(MediaStore.MediaColumns.DISPLAY_NAME, name); cv.put(MediaStore.MediaColumns.MIME_TYPE, "image/png"); cv.put("relative_path", "Pictures/A2R Kids")
+                val uri = a.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, cv)
+                if (uri != null) { a.contentResolver.openOutputStream(uri)?.use { b.compress(Bitmap.CompressFormat.PNG, 100, it) } }
+                done(uri); return
+            }
+            val f = File(a.cacheDir, name); FileOutputStream(f).use { b.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            if (Build.VERSION.SDK_INT >= 23 && a.checkCallingOrSelfPermission(Gal.PERM) != PackageManager.PERMISSION_GRANTED) { Gal.pending.add(f); Gal.asked = false; Gal.ask(a); done(null); return }
+            val d = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "A2R Kids"); d.mkdirs()
+            val o = File(d, name); f.copyTo(o, true)
+            MediaScannerConnection.scanFile(a, arrayOf(o.path), arrayOf("image/png")) { _, uri -> a.runOnUiThread { done(uri) } }
+        } catch (_: Throwable) { done(null) }
+    }
+    fun share(a: MainActivity, uri: android.net.Uri) {
+        try {
+            val i = android.content.Intent(android.content.Intent.ACTION_SEND); i.type = "image/png"
+            i.putExtra(android.content.Intent.EXTRA_STREAM, uri); i.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            a.startActivity(android.content.Intent.createChooser(i, "ابعت الشهادة"))
+        } catch (_: Throwable) { Snd.boop() }
+    }
+}
+class CertScreen(a: MainActivity) : Screen(a) {
+    override val title = "شهادة تقدير"; override val titleKey = "t_cert"
+    val certR = RectF(); var uri: android.net.Uri? = null; var working = false
+    val bSave = Btn(bText("احفظ", 0xFF2EC4B6.toInt(), 0.4f)) { save(false) }
+    val bShare = Btn(bText("ابعت", 0xFF3D8BFF.toInt(), 0.4f)) { save(true) }
+    init { btns.add(bSave); btns.add(bShare); Stars.sp?.edit()?.putInt("cert_seen", Cert.level())?.apply() }
+    override fun onBack(): Boolean { a.show(StarsScreen(a)); return true }
+    override fun layout() {
+        val top = topH + dp(8f); val bot = H - dp(84f); val ah = bot - top; val aw = W - dp(20f)
+        val h = min(ah, aw * 1.414f); val w = h / 1.414f
+        certR.set(W / 2f - w / 2f, top + (ah - h) / 2f, W / 2f + w / 2f, top + (ah - h) / 2f + h)
+        row(listOf(bSave, bShare), H - dp(74f), H - dp(14f), dp(14f), dp(200f))
+    }
+    override fun paint(c: Canvas) { drawBg(c, 0xFFFFF6D6.toInt(), 0xFFFFE3F1.toInt()); render(c, certR) }
+    fun render(c: Canvas, r: RectF) {
+        val u = r.width() / 100f; val dk = darkNow; darkNow = false
+        p.style = Paint.Style.FILL; p.color = 0xFFFFFDF5.toInt(); c.drawRect(r, p)
+        sp.style = Paint.Style.STROKE; sp.color = 0xFFD4A017.toInt(); sp.strokeWidth = u * 1.6f; c.drawRect(RectF(r.left + u * 3, r.top + u * 3, r.right - u * 3, r.bottom - u * 3), sp)
+        sp.strokeWidth = u * 0.5f; sp.color = K.bc(K.PINK); c.drawRect(RectF(r.left + u * 5.5f, r.top + u * 5.5f, r.right - u * 5.5f, r.bottom - u * 5.5f), sp)
+        for ((x, y) in listOf(r.left + u * 9 to r.top + u * 9, r.right - u * 9 to r.top + u * 9, r.left + u * 9 to r.bottom - u * 9, r.right - u * 9 to r.bottom - u * 9)) Sh.draw(c, Sh.STAR, RectF(x - u * 4, y - u * 4, x + u * 4, y + u * 4), K.GOLD, false)
+        val logo = Img.get("icon.webp"); if (logo != null) { p.alpha = 255; Img.drawCover(c, logo, RectF(r.centerX() - u * 9, r.top + u * 9, r.centerX() + u * 9, r.top + u * 27), u * 4, p) }
+        label(c, "شهادة تقدير", r.centerX(), r.top + u * 38, u * 11, K.PURPLE_D)
+        label(c, G.t("بنقدّم الشهادة دي للبطلة الشاطرة", "بنقدّم الشهادة دي للبطل الشاطر"), r.centerX(), r.top + u * 50, u * 5.2f, K.INK)
+        val nm = if (Kid.name.isNotEmpty()) Kid.name else G.t("بطلتنا الصغيرة", "بطلنا الصغير")
+        label(c, nm, r.centerX(), r.top + u * 62, min(u * 13, r.width() * 0.8f / max(2f, nm.length * 0.6f)), K.PINK)
+        val av = r.top + u * 88
+        if (Av.on()) { p.color = 0xFFFFF1B8.toInt(); c.drawCircle(r.centerX(), av, u * 14, p); Av.draw(c, r.centerX(), av + u * 1, u * 24) }
+        else { val lv = Cert.level(); Stk.draw(c, 100 + (lv - 1).coerceIn(0, Stars.REW.size - 1), RectF(r.centerX() - u * 13, av - u * 13, r.centerX() + u * 13, av + u * 13), 0) }
+        label(c, G.t("علشان جمعت ", "علشان جمع ") + Stars.count().toString() + " نجمة في A2R Kids", r.centerX(), r.top + u * 112, u * 5.4f, K.PURPLE_D)
+        label(c, "الشهادة رقم " + Cert.level().toString(), r.centerX(), r.top + u * 121, u * 4.4f, 0xFF8A6FB0.toInt())
+        label(c, SimpleDateFormat("dd/MM/yyyy", Locale.US).format(Date()), r.left + u * 24, r.bottom - u * 12, u * 4.2f, K.INK)
+        val tf = tp.typeface; tp.typeface = Typeface.create("serif", Typeface.BOLD_ITALIC)
+        label(c, "Ahmed Ramadan", r.right - u * 26, r.bottom - u * 14, u * 4.6f, K.PURPLE_D); tp.typeface = tf
+        label(c, "بابا أحمد", r.right - u * 26, r.bottom - u * 8.5f, u * 3.8f, 0xFF8A6FB0.toInt())
+        darkNow = dk
+    }
+    fun bitmap(): Bitmap { val b = Bitmap.createBitmap(1240, 1754, Bitmap.Config.ARGB_8888); render(Canvas(b), RectF(0f, 0f, 1240f, 1754f)); return b }
+    fun save(share: Boolean) {
+        if (working) return
+        val have = uri
+        if (have != null) { if (share) Cert.share(a, have) else saved(); return }
+        working = true
+        Cert.export(a, bitmap()) { u ->
+            working = false; uri = u
+            if (u == null) { Snd.boop(); a.fx.celebrate(G.t("وافقي على الصلاحية وبعدين دوسي تاني", "وافق على الصلاحية وبعدين دوس تاني"), false, false) }
+            else if (share) Cert.share(a, u) else { a.lastGal = true; saved() }
+        }
+    }
+}
+
+// أيقونات الألعاب الجديدة (نفس قلم الأيقونات)
+object NgIco {
+    fun glyph(q: IcoPen, k: String, col: Int, ac: Int, ink: Int) {
+        when (k) {
+            "t_whack" -> { q.el(14f, 66f, 86f, 90f, ink); q.rr(30f, 30f, 70f, 80f, 20f, col); q.ci(42f, 46f, 4f, ink); q.ci(58f, 46f, 4f, ink); q.ci(50f, 56f, 5f, ac); q.rr(60f, 8f, 92f, 22f, 5f, ac); q.ln(70f, 22f, 58f, 40f, 6f, ac) }
+            "t_slice" -> { q.ci(38f, 58f, 24f, col); q.ci(64f, 44f, 20f, ac); q.ln(12f, 86f, 88f, 14f, 6f, ink) }
+            "t_ice" -> { q.rr(14f, 14f, 86f, 86f, 12f, col); q.ln(50f, 50f, 30f, 24f, 4f, ink); q.ln(50f, 50f, 78f, 36f, 4f, ink); q.ln(50f, 50f, 36f, 82f, 4f, ink); q.ln(50f, 50f, 74f, 76f, 4f, ink); q.ci(50f, 50f, 6f, ac) }
+            "t_fly" -> { q.rr(70f, 8f, 90f, 36f, 4f, col); q.rr(70f, 64f, 90f, 92f, 4f, col); q.ci(36f, 50f, 18f, ac); q.el(16f, 34f, 40f, 50f, col); q.po(floatArrayOf(52f, 46f, 64f, 50f, 52f, 54f), ink) }
+            "t_keymaze" -> { q.rr(10f, 10f, 90f, 90f, 8f, col); q.ci(40f, 50f, 14f, ac); q.ci(40f, 50f, 6f, col); q.rr(52f, 46f, 82f, 54f, 3f, ac); q.rr(70f, 54f, 76f, 64f, 2f, ac) }
+            "t_quizshow" -> { q.rr(10f, 18f, 90f, 82f, 14f, col); q.tx("?", 50f, 50f, 50f, ink); q.star(80f, 22f, 12f, ac) }
+            "t_detective" -> { q.ci(42f, 42f, 26f, col); q.ci(42f, 42f, 17f, ink); q.ci(42f, 42f, 13f, ac); q.ln(60f, 60f, 86f, 86f, 10f, col) }
+            "t_daily" -> { q.rr(14f, 20f, 86f, 88f, 10f, col); q.rr(14f, 20f, 86f, 38f, 10f, ac); q.tx("5", 50f, 62f, 34f, ink); q.ln(32f, 12f, 32f, 26f, 6f, ink); q.ln(68f, 12f, 68f, 26f, 6f, ink) }
+            "t_avatar" -> { q.ci(50f, 40f, 22f, col); q.rr(22f, 66f, 78f, 92f, 14f, ac); q.ci(42f, 40f, 3.5f, ink); q.ci(58f, 40f, 3.5f, ink); q.ar(40f, 42f, 60f, 54f, 20f, 160f, 3f, ink) }
+            else -> q.ci(50f, 50f, 26f, col)
         }
     }
 }
