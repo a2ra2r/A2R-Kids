@@ -2568,6 +2568,7 @@ class Home(a: MainActivity) : Screen(a) {
     var shown: List<Tile> = tiles
     var eduN = 0; val hdrs = ArrayList<Pair<String, RectF>>()
     val avR = RectF()   // v35: شكلي في الرئيسية
+    val updPR = RectF()   // v40: شريط حالة التحديث
     val lockR = RectF(); val starR = RectF(); val searchR = RectF(); var holdT = -1f; var lockHint = 0f
     val rects = ArrayList<RectF>()
     var headH = 0f
@@ -2689,6 +2690,7 @@ class Home(a: MainActivity) : Screen(a) {
             sp.color = K.bc(K.PURPLE_D); sp.strokeWidth = max(dp(2.5f), pill * 0.09f); sp.strokeCap = Paint.Cap.ROUND
             c.drawCircle(gx, gy, gr, sp); c.drawLine(gx + gr * 0.72f, gy + gr * 0.72f, gx + gr * 1.75f, gy + gr * 1.75f, sp)
         }
+        drawUpd(c, ls)   // v40
         if (sec < 0) { for (i in hList.indices) if (i < hRects.size) drawHouse(c, hRects[i], HOUSES[hList[i]], i == downI); return }
         // رأس القسم: زرار البيوت + اسم القسم
         run {
@@ -2734,6 +2736,32 @@ class Home(a: MainActivity) : Screen(a) {
             label(c, "Ahmed Ramadan", W / 2f, endY + dp(34f), dp(19f), if (darkNow) 0xFFFFE08A.toInt() else K.PURPLE_D)
             tp.typeface = tf; tp.letterSpacing = ls
             label(c, "بابا أحمد عمل اللعبة دي عشانك", W / 2f, endY + dp(62f), dp(14f), if (darkNow) 0xFFE9E1FF.toInt() else ui(0xFF8A6FB0.toInt()))
+        }
+    }
+    /** v40: شريط صغير بحالة التحديث في الهيدر: تحت زرار الإعدادات/البحث وشمال اللوجو — مش بيغطي الألعاب ولا زرار البيوت */
+    fun drawUpd(c: Canvas, ls: Float) {
+        updPR.setEmpty()
+        if (!KUpd.pillOn()) return
+        val top = max(lockR.bottom, searchR.bottom) + dp(6f)
+        val right = W / 2f - ls / 2f - dp(6f)
+        val h = min(dp(46f), headH - top - dp(4f))
+        if (h < dp(28f) || right - lockR.left < dp(80f)) return
+        updPR.set(lockR.left, top, right, top + h)
+        val st = KUpd.st; val bar = st == KUpd.ST_DL
+        box(c, updPR, K.WHITE)
+        val col = if (st == KUpd.ST_FAIL) 0xFFE0702E.toInt() else if (st == KUpd.ST_READY) 0xFF2E9E44.toInt() else K.PURPLE_D
+        val maxW = updPR.width() - dp(12f)
+        var t = KUpd.statusText(false); var fs = min(dp(14f), h * (if (bar) 0.34f else 0.4f))
+        tp.textSize = fs
+        if (tp.measureText(t) > maxW) t = KUpd.statusText(true)
+        while (fs > dp(9f)) { tp.textSize = fs; if (tp.measureText(t) <= maxW) break; fs *= 0.92f }
+        label(c, t, updPR.centerX(), if (bar) updPR.top + h * 0.38f else updPR.centerY(), fs, col)
+        if (bar) {
+            val bl = updPR.left + dp(10f); val br = updPR.right - dp(10f); val bh = max(dp(4f), h * 0.12f); val by = updPR.bottom - h * 0.24f
+            p.style = Paint.Style.FILL; p.color = 0xFFEDE7F6.toInt(); c.drawRoundRect(RectF(bl, by - bh / 2f, br, by + bh / 2f), bh / 2f, bh / 2f, p)
+            p.color = 0xFF2E9E44.toInt(); val f = KUpd.frac()
+            if (f >= 0f) { if (f > 0f) c.drawRoundRect(RectF(br - (br - bl) * f, by - bh / 2f, br, by + bh / 2f), bh / 2f, bh / 2f, p) }
+            else { val seg = (br - bl) * 0.3f; val off = ((KUpd.dlGot / 65536L) % 100L) / 100f * (br - bl - seg); c.drawRoundRect(RectF(br - off - seg, by - bh / 2f, br - off, by + bh / 2f), bh / 2f, bh / 2f, p) }
         }
     }
     fun drawNew(c: Canvas, r: RectF) {
@@ -2793,6 +2821,7 @@ class Home(a: MainActivity) : Screen(a) {
         if (e.actionMasked == MotionEvent.ACTION_UP && lockR.contains(e.x, e.y) && none) { Snd.click(); a.show(SettingsScreen(a)); return }
         if (e.actionMasked == MotionEvent.ACTION_UP && searchR.contains(e.x, e.y) && none) { Snd.click(); if (sec != 6) { a.searchQ = ""; a.homeSec = 6; a.resetScroll = true; a.goHome() } else a.searchBox?.let { it.requestFocus(); try { (a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(it, 0) } catch (_: Throwable) { } }; return }
         if (e.actionMasked == MotionEvent.ACTION_UP && starR.contains(e.x, e.y) && none) { Snd.click(); Snd.say("t_stars"); a.openTile { StarsScreen(a) }; return }
+        if (e.actionMasked == MotionEvent.ACTION_UP && updPR.contains(e.x, e.y) && none) { KUpd.pillTap(a); return }   // v40
         if (e.actionMasked == MotionEvent.ACTION_UP && avR.contains(e.x, e.y) && none) { Snd.click(); Snd.say("t_avatar"); a.openTile { AvatarScreen(a) }; return }   // v35
         val list = if (sec < 0) hRects else rects
         when (e.actionMasked) {
@@ -7875,7 +7904,10 @@ class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a)
         box(c, updR, K.WHITE)
         label(c, "دوّر على تحديث", updR.centerX(), updR.centerY() - dp(14f), min(dp(19f), updR.width() / 7.5f), K.PURPLE_D)
         val nu = KUpd.found; val nn = KUpd.net; val dp0 = KUpd.dlPct
-        if (dp0 >= 0) label(c, "بينزّل " + arNum(dp0) + "٪", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
+        val ust = KUpd.st   // v40: حالة التحديث + شريط التقدم
+        if (ust == KUpd.ST_DL || dp0 >= 0) label(c, KUpd.statusText(false), updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 11f), 0xFF2E9E44.toInt())
+        else if (ust == KUpd.ST_READY) label(c, "التحديث جاهز ✓", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
+        else if (ust == KUpd.ST_FAIL) label(c, "التحديث موصلش ↻", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFFE0702E.toInt())
         else if (nn != null) label(c, "جاهزة: 1.0." + nn.vc + " ✨", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
         else if (nu != null && nu.sigOk != false) label(c, "جاهزة: " + nu.vn + " ✨", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
         else label(c, "النسخة " + verName(), updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), K.TEAL)
@@ -7892,6 +7924,13 @@ class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a)
             label(c, "Ahmed Ramadan", creditR.centerX(), creditR.top + dp(18f), dp(19f), if (darkNow) 0xFFFFE08A.toInt() else K.PURPLE_D)
             tp.typeface = tf; tp.letterSpacing = ls
             label(c, "بابا أحمد عمل اللعبة دي عشانك", creditR.centerX(), creditR.top + dp(44f), dp(14f), if (darkNow) 0xFFE9E1FF.toInt() else ui(0xFF8A6FB0.toInt()))
+        }
+        if (KUpd.st == KUpd.ST_DL && !(hold >= 0f && holdUpd)) {   // v40: شريط تقدم التنزيل تحت الزرار (بيملا من اليمين)
+            val bl = updR.left + dp(12f); val br = updR.right - dp(12f); val bt = updR.bottom - dp(9f); val bb = updR.bottom - dp(3f)
+            p.style = Paint.Style.FILL; p.color = 0xFFEDE7F6.toInt(); c.drawRoundRect(RectF(bl, bt, br, bb), dp(3f), dp(3f), p)
+            p.color = 0xFF2E9E44.toInt(); val f = KUpd.frac()
+            if (f >= 0f) { if (f > 0f) c.drawRoundRect(RectF(br - (br - bl) * f, bt, br, bb), dp(3f), dp(3f), p) }
+            else { val seg = (br - bl) * 0.3f; val off = ((KUpd.dlGot / 65536L) % 100L) / 100f * (br - bl - seg); c.drawRoundRect(RectF(br - off - seg, bt, br - off, bb), dp(3f), dp(3f), p) }
         }
         if (hold >= 0f) {
             val hr = if (holdUpd) updR else clearR
@@ -8133,6 +8172,42 @@ object KUpd {
     class Net(val vc: Long, val tag: String, val url: String, val size: Long)
     @Volatile var net: Net? = null
     @Volatile var dlPct = -1
+    // v40: حالة التحديث لشريط التقدم — التنزيل في الخلفية واللعبة شغالة عادي. الشريط بيظهر في البيوت وقوايم البيوت والإعدادات بس (مش جوه الألعاب)
+    const val ST_IDLE = 0; const val ST_DL = 2; const val ST_READY = 3; const val ST_FAIL = 4
+    @Volatile var st = ST_IDLE
+    @Volatile var dlGot = 0L
+    @Volatile var dlTotal = 0L
+    @Volatile var lastNet: Net? = null
+    @Volatile private var lastPaint = 0L
+    /** v40: إعادة رسم البيوت/الإعدادات — مش أكتر من ٤ مرات في الثانية وقت التنزيل */
+    fun repaint(a: MainActivity, force: Boolean) {
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastPaint < 250L) return
+        lastPaint = now
+        a.runOnUiThread { val s = a.cur; if (s is Home || s is SettingsScreen) s.invalidate() }
+    }
+    fun pillOn(): Boolean = st == ST_DL || st == ST_READY || st == ST_FAIL
+    /** نسبة التنزيل 0..1، أو -1 لو حجم الملف مش معروف */
+    fun frac(): Float = if (dlTotal > 0) (dlGot.toFloat() / dlTotal).coerceIn(0f, 1f) else -1f
+    fun statusText(short: Boolean): String = when (st) {
+        ST_DL -> (if (short) "تحديث " else "بينزّل التحديث ") + (if (dlTotal > 0) arNum(((dlGot * 100) / dlTotal).toInt().coerceIn(0, 100)) + "%" else String.format(Locale.US, "%.1f", dlGot / 1048576.0) + " ميجا")
+        ST_READY -> if (short) "التحديث جاهز ✓" else "التحديث جاهز ✓ — دوس للتسطيب"
+        ST_FAIL -> if (short) "موصلش ↻" else "التحديث موصلش ↻"
+        else -> ""
+    }
+    /** v40: دوسة على شريط التحديث في البيوت: جاهز = رسالة التسطيب المعتادة، موصلش = نحاول تاني */
+    fun pillTap(a: MainActivity) {
+        when (st) {
+            ST_READY -> {
+                val r = found
+                if (r == null || !r.f.isFile) { st = ST_IDLE; repaint(a, true); return }
+                Snd.click()
+                if (r.sigOk == false) ask(a, r) else if (!showing) { showing = true; ask(a, r) }
+            }
+            ST_FAIL -> { val n = lastNet; if (n != null && !busy) download(a, n) else if (!busy) { st = ST_IDLE; repaint(a, true); auto(a, true) } }
+            ST_DL -> { Snd.pop(); a.fx.celebrate(statusText(false), false, false) }
+        }
+    }
 
     // ---------------- النت (GitHub بس) ----------------
     // v38: جذور شهادات عامة (base64 DER) — أندرويد ٥ ناقصه جذر سيرفر ملفات GitHub، فبنستخدمها بس لو فحص النظام فشل
@@ -8243,7 +8318,7 @@ object KUpd {
     fun download(a: MainActivity, n: Net) {
         if (busy) return
         busy = true; dlPct = 0; Snd.click(); a.fx.celebrate("بننزّل التحديث...", false, false)
-        (a.cur as? SettingsScreen)?.invalidate()
+        lastNet = n; dlGot = 0L; dlTotal = n.size; st = ST_DL; repaint(a, true)   // v40
         bg {
             var f: File? = null; var r: Found? = null
             try {
@@ -8255,11 +8330,12 @@ object KUpd {
                 while (c.responseCode in 301..308 && hops < 6) { url = c.getHeaderField("Location") ?: break; c.disconnect(); if (!url.startsWith("https://")) break; c = http(url, false); hops++ }
                 try {
                     if (c.responseCode == 200) {
-                        val total = c.contentLength.toLong().let { if (it > 0) it else n.size }
+                        val total = c.contentLength.toLong().let { if (it > 0) it else n.size }; dlTotal = total   // v40
                         c.inputStream.use { inp -> FileOutputStream(tmp).use { o ->
                             val buf = ByteArray(1 shl 16); var got = 0L; var last = -1
-                            while (true) { val k = inp.read(buf); if (k < 0) break; o.write(buf, 0, k); got += k
-                                if (total > 0) { val pc = (got * 100 / total).toInt(); if (pc != last) { last = pc; dlPct = pc; a.runOnUiThread { (a.cur as? SettingsScreen)?.invalidate() } } } }
+                            while (true) { val k = inp.read(buf); if (k < 0) break; o.write(buf, 0, k); got += k; dlGot = got
+                                if (total > 0) { val pc = (got * 100 / total).toInt(); if (pc != last) { last = pc; dlPct = pc } }
+                                repaint(a, false) }   // v40: شريط التقدم (٤ مرات في الثانية بالكتير)
                         } }
                         if (tmp.renameTo(out)) f = out
                     }
@@ -8267,12 +8343,15 @@ object KUpd {
                 val ff = f
                 if (ff != null) { r = check(a, ff, myVc(a), mySigs(a)); if (r == null) try { ff.delete() } catch (_: Throwable) { } }
             } catch (t: Throwable) { Diag.err("kupd dl", t) }
-            busy = false; dlPct = -1
             val rr = r
+            st = if (rr == null) ST_FAIL else if (rr.sigOk == false) ST_IDLE else ST_READY   // v40
+            busy = false; dlPct = -1
             a.runOnUiThread {
-                (a.cur as? SettingsScreen)?.invalidate()
-                if (rr != null) { found = rr; if (rr.sigOk == false) ask(a, rr) else install(a, rr.f) }
-                else { Snd.boop(); a.fx.celebrate("التنزيل موصلش — جرّب تاني أو حط الملف في التنزيلات", false, false) }
+                repaint(a, true)
+                // v40: لو الطفل جوه لعبة مش بنقاطعه — الشريط بيقول «جاهز» ورسالة التسطيب بتطلع لما يرجع للبيوت
+                val calm = a.cur is SettingsScreen || (a.cur is Home && a.homeSec != 6)
+                if (rr != null) { found = rr; if (rr.sigOk == false) ask(a, rr) else if (calm) install(a, rr.f) else { pendFile = rr; pendNet = null } }
+                else if (calm) { Snd.boop(); a.fx.celebrate("التنزيل موصلش — جرّب تاني أو حط الملف في التنزيلات", false, false) }
             }
         }
     }
@@ -8348,7 +8427,7 @@ object KUpd {
         }
         return best
     }
-    fun bg(work: () -> Unit) { Thread { try { work() } catch (t: Throwable) { busy = false; Diag.err("kupd", t) } }.start() }
+    fun bg(work: () -> Unit) { Thread { try { work() } catch (t: Throwable) { busy = false; if (st == ST_DL) st = ST_FAIL; Diag.err("kupd", t) } }.start() }
 
     /** v30: لو فيه نسخة أحدث بيسأل كل مرة التطبيق يتفتح (مش مرة واحدة لكل نسخة). «بعدين» = بس لحد ما التطبيق يتقفل.
      *  وهو مفتوح: بيدوّر تاني من غير صوت كل ~30 دقيقة ولما يرجع للتطبيق (مش أكتر من مرة كل 10 دقايق).
@@ -8401,6 +8480,7 @@ object KUpd {
             wantRescan = true
             try { Activity::class.java.getMethod("requestPermissions", Array<String>::class.java, Int::class.javaPrimitiveType).invoke(a, arrayOf("android.permission.READ_EXTERNAL_STORAGE"), RC_PERM); return } catch (_: Throwable) { wantRescan = false }
         }
+        run { val r = found; if (st == ST_READY && r != null && r.f.isFile && r.sigOk != false) { Snd.click(); ask(a, r); return } }   // v40: التحديث نازل خلاص
         busy = true; Snd.click(); a.fx.celebrate("بندوّر على تحديث...", false, false)
         bg {
             val nn = netNewer(a); net = nn
