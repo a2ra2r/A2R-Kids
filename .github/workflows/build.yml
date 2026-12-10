@@ -276,6 +276,7 @@ jobs:
           sed -i 's/^          //' "$G/AndroidManifest.xml"
           # 4) Kotlin -> class
           set -o pipefail
+          export JAVA_OPTS="-Xmx6g -Xss16m"   # v35: الكود كبر — ذاكرة kotlinc الافتراضية مش كفاية (Java heap space)
           if ! "$KOTLINC_HOME/bin/kotlinc" "$G/src/MainActivity.kt" -cp "$ANDROID_JAR" -no-reflect -jvm-target 1.8 -nowarn -d "$G/app.jar" 2>&1 | tee "$G/kotlinc.log"; then
             MSG=$(grep -E 'error:' "$G/kotlinc.log" | head -20 | cut -c1-300 | sed 's/%/%25/g' | awk 'BEGIN{ORS="%0A"}{print}')
             echo "::error title=خطأ في الكود::${MSG}"; exit 1
@@ -283,7 +284,7 @@ jobs:
           test -f "$G/app.jar"
           # 5) class -> dex (R8 بيصغّر الحجم ويشيل اللي مش مستخدم)
           printf '%s\n' '-keep class com.a2r.kids.MainActivity { <init>(); }' '-dontobfuscate' '-keepattributes SourceFile,LineNumberTable' '-dontwarn **' > "$G/rules.pro"
-          java -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 21 --lib "$ANDROID_JAR" --pg-conf "$G/rules.pro" \
+          java -Xmx6g -cp "$BT/lib/d8.jar" com.android.tools.r8.R8 --release --min-api 21 --lib "$ANDROID_JAR" --pg-conf "$G/rules.pro" \
             --output "$G/dex" "$G/app.jar" "$KOTLINC_HOME/lib/kotlin-stdlib.jar"
           # 6) الموارد + الأيقونة + الأصول
           "$BT/aapt2" compile --dir "$G/res" -o "$G/res.zip"
