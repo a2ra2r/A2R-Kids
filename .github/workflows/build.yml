@@ -220,7 +220,7 @@ jobs:
           #     بيتفك فوق الأصلي (نفس الاسم = الجديد يكسب، أي اسم ناقص = الأصلي). لو الملف مش موجود البناء بيكمل عادي.
           #     لو موجود: لازم بصمته تطابق WANT_AUDIO2 — حط البصمة هنا لما ترفع الملف.
           AUDIO2_TXT=A2R-AUDIO2.b64.txt
-          WANT_AUDIO2=0757529144bf1195544b135c218880378c517c1be4c0336a234b2df6dc1c91a0   # v45: + 22 تسجيل لأول 4 حكايات نوم (كانت مقطوعة)
+          WANT_AUDIO2=865b55a672a8a9e740cb1cddfb3aad70e62ea0222084ae3e5cf28efc5eb732ce   # v46: + 20 تسجيل (الشجاعة، تصليحات الكلام، مصادر الأنبياء)
           if [ -f "$AUDIO2_TXT" ]; then
             tr -d ' \t\r\n' < "$AUDIO2_TXT" | base64 -d > /tmp/a2r-audio2.zip || { echo "::error title=ملف الصوت 2 بايظ::$AUDIO2_TXT مش base64 سليم"; exit 1; }
             GOT_AUDIO2=$(sha256sum /tmp/a2r-audio2.zip | awk '{print $1}')
