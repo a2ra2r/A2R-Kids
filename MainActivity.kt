@@ -7176,16 +7176,14 @@ object Scene {
             6 -> { p.color = 0xFFFFC857.toInt(); c.drawRect(cx - u * 0.55f, cy - u * 1.9f, cx + u * 0.55f, cy, p)
                 p.color = 0xFFF6A623.toInt(); for (k in 0 until 3) c.drawCircle(cx - u * 0.5f + k * u * 0.5f, cy - u * 1.95f, u * 0.2f, p)
                 p.color = 0xFF7A5C3E.toInt(); c.drawCircle(cx - u * 0.3f, cy - u * 1.35f, u * 0.12f, p) }
-            7 -> { p.color = 0xFF8E6E53.toInt(); c.drawRoundRect(RectF(cx - u * 0.5f, cy - u * 1.2f, cx + u * 0.5f, cy), u * 0.3f, u * 0.3f, p)
-                p.color = 0xFFFFC1DA.toInt(); c.drawRect(cx - u * 0.35f, cy - u * 2.1f, cx + u * 0.35f, cy - u * 1.1f, p)
-                p.color = 0xFFFFF1B8.toInt(); c.drawCircle(cx, cy - u * 1.6f, u * 0.22f, p) }
-            8 -> { p.color = 0xFFB08BD9.toInt(); c.drawCircle(cx, cy - u * 0.4f, u * 0.75f, p)
+            // v45: الفروع كانت مزحزحة رقم: القنفذ 7، العش 8، السلحفاة 9، ميمي 10 (فرع اللمبة القديم اتشال)
+            7 -> { p.color = 0xFFB08BD9.toInt(); c.drawCircle(cx, cy - u * 0.4f, u * 0.75f, p)
                 sp2.color = 0xFF6D4C9F.toInt(); sp2.strokeWidth = u * 0.12f
                 for (k in 0 until 7) { val a = (k * 51f) * PI.toFloat() / 180f; c.drawLine(cx, cy - u * 0.4f, cx + cos(a) * u * 0.95f, cy - u * 0.4f + sin(a) * u * 0.95f, sp2) } }
-            9 -> { p.color = 0xFF7A5C3E.toInt(); c.drawRect(cx - u * 0.12f, cy - u * 1.6f, cx + u * 0.12f, cy, p)
+            8 -> { p.color = 0xFF7A5C3E.toInt(); c.drawRect(cx - u * 0.12f, cy - u * 1.6f, cx + u * 0.12f, cy, p)
                 p.color = 0xFFC98A5B.toInt(); c.drawOval(RectF(cx - u * 0.9f, cy - u * 2.4f, cx + u * 0.9f, cy - u * 1.2f), p)
                 p.color = 0xFF3B2E22.toInt(); c.drawCircle(cx, cy - u * 1.75f, u * 0.18f, p) }
-            10 -> { p.color = 0xFF5BAF4A.toInt(); c.drawOval(RectF(cx - u * 1.1f, cy - u * 0.75f, cx + u * 1.1f, cy + u * 0.35f), p)
+            9 -> { p.color = 0xFF5BAF4A.toInt(); c.drawOval(RectF(cx - u * 1.1f, cy - u * 0.75f, cx + u * 1.1f, cy + u * 0.35f), p)
                 p.color = 0xFF8FBF5A.toInt(); c.drawCircle(cx + u * 1.05f, cy - u * 0.45f, u * 0.32f, p) }
             10 -> { p.color = 0xFFFFD9A0.toInt(); c.drawRect(r.left, gy - r.height() * 0.34f, r.right, gy, p)
                 p.color = 0xFF6D4C9F.toInt(); c.drawRect(cx - u * 0.9f, cy - u * 0.6f, cx + u * 0.9f, cy, p)
@@ -7519,7 +7517,9 @@ class StoryView(a: MainActivity, val s: Int, val sec: Int = 0) : Screen(a) {
     val bNext = Btn(bText("◀", K.PINK, 0.5f)) { go(1) }
     val bPrev = Btn(bText("▶", K.PINK, 0.5f)) { go(-1) }
     val bRead = Btn(bEmoji("🔊", K.GOLD)) { read() }
-    init { btns.addAll(listOf(bNext, bPrev, bRead)); later(700) { Snd.say(Sec.PRE[sec] + "${s + 1}_t"); vlater(2400) { if (srcLine.isNotEmpty() && pg == 0) Snd.say(Sec.PRE[sec] + "${s + 1}_src") } } }   // v30: المصدر مايقطعش قراية الصفحة
+    init { btns.addAll(listOf(bNext, bPrev, bRead)); later(700) { Snd.say(Sec.PRE[sec] + "${s + 1}_t")
+        // v45: المصدر بيستنى العنوان يخلص فعلاً (كان بعد 2.4 ثانية ثابتة فبيقطع العناوين الطويلة) — ومايتقالش لو الطفل قلب الصفحة أو داس صوت تاني أو خرج
+        if (srcLine.isNotEmpty()) { val g = Snd.vgen; Snd.queue("st_src") { if (a.cur === this && pg == 0 && Snd.vgen == g) Snd.say(Sec.PRE[sec] + "${s + 1}_src") } } } }   // v30: المصدر مايقطعش قراية الصفحة
     fun read() = Snd.say(Sec.PRE[sec] + "${s + 1}_$pg")
     fun go(d: Int) {
         if (d > 0 && pg == 5) { if (!ended) { ended = true; Snd.say(if (sec >= 2) "the_end" else if (sec == 1 || s >= 4) (if (Snd.girl) "gn_girl" else "gn_boy") else "the_end"); a.fx.celebrate(null, false) } else a.show(StoryPick(a, sec)); return }
@@ -7546,11 +7546,12 @@ class StoryView(a: MainActivity, val s: Int, val sec: Int = 0) : Screen(a) {
         c.restore(); if (sx < 0f) invalidate()
         box(c, txt, 0xFFFFF6E8.toInt())
         if (layFor != pg && txt.width() > 10) {
-            var size = min(dp(24f), txt.height() / 3.2f)
-            while (true) { tpaint.textSize = size; @Suppress("DEPRECATION") val l = StaticLayout(Sec.txt(sec, s, pg), tpaint, (txt.width() - dp(24f)).toInt(), Layout.Alignment.ALIGN_CENTER, 1.15f, 0f, false); if (l.height <= txt.height() - dp(16f) || size < dp(12f)) { lay = l; break }; size *= 0.9f }
+            val srcRoom = if (srcLine.isNotEmpty()) min(txt.height() * 0.09f, dp(15f)) + dp(10f) else 0f   // v45: مكان سطر «سورة …» تحت الكلام
+            var size = min(dp(24f), (txt.height() - srcRoom) / 3.2f)
+            while (true) { tpaint.textSize = size; @Suppress("DEPRECATION") val l = StaticLayout(Sec.txt(sec, s, pg), tpaint, (txt.width() - dp(24f)).toInt(), Layout.Alignment.ALIGN_CENTER, 1.15f, 0f, false); if (l.height <= txt.height() - dp(16f) - srcRoom || size < dp(12f)) { lay = l; break }; size *= 0.9f }
             layFor = pg
         }
-        lay?.let { c.save(); c.translate(txt.left + dp(12f), txt.centerY() - it.height / 2f); it.draw(c); c.restore() }
+        lay?.let { val srcRoom = if (srcLine.isNotEmpty()) min(txt.height() * 0.09f, dp(15f)) + dp(10f) else 0f; c.save(); c.translate(txt.left + dp(12f), txt.top + (txt.height() - srcRoom) / 2f - it.height / 2f); it.draw(c); c.restore() }   // v45: الكلام في النص فوق سطر المصدر
         if (srcLine.isNotEmpty()) label(c, srcLine, txt.centerX(), txt.bottom - dp(12f), min(txt.height() * 0.09f, dp(15f)), K.TEAL)
         // نقط الصفحات
         for (k in 0 until 6) { p.color = if (k == pg) K.GOLD else 0x66FFFFFF; c.drawCircle(W / 2f + (2.5f - k) * dp(14f), topH - dp(2f) + 0f, dp(4f), p) }
