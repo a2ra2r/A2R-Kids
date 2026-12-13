@@ -117,7 +117,7 @@ fun <T> List<T>.pick(): T = this[rndi(size)]
 // لو غيّر السن ورجع تاني، بيلاقي مستواه زي ما هو — مفيش تصفير.
 object Lv {
     // عدد المستويات في كل سن: ٣-٤ صغير عشان يخلص، ٧-٨ طويل عشان يفضل فيه تحدي
-    val MAX = intArrayOf(3, 5, 8)
+    val MAX = intArrayOf(5, 8, 12)   // v47: مراحل أكتر في كل سن
     fun band() = if (G.age >= 3) 1 else G.age.coerceIn(0, 2)   // الكل بيشارك مستوى ٥ سنين
     fun diff() = G.diff()
     fun max() = MAX[band()]
@@ -292,7 +292,7 @@ object Snd {
             p.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
             fd.close()
             p.setOnCompletionListener { if (mp === it) mp = null; it.release() }
-            p.prepare(); p.start(); mp = p
+            p.prepare(); quickEnd = SystemClock.uptimeMillis() + (try { p.duration.toLong() } catch (_: Throwable) { 900L }).coerceIn(200L, 15000L); p.start(); mp = p   // v47: المدة الحقيقية — التخمين كان بيأخر المدح/الاسم
         } catch (_: Throwable) { }
     }
     /** v12: يشغّل كذا تسجيل ورا بعض (سؤال + أرقام). لو أي تسجيل ناقص: صوت الموبايل بالجملة كاملة */
@@ -304,14 +304,15 @@ object Snd {
             killMp()   // v44: قبل صوت الموبايل كمان (كان بيتكلم فوق التسجيل)
             if (names.any { it == null }) { if (fallback.isNotBlank()) { ttsAt = SystemClock.uptimeMillis(); Tts.say(fallback) }; return }
             Tts.stop()
-            // v32: كل التسجيلات بتتجهّز قبل ما نبدأ وبتتوصل ببعض (setNextMediaPlayer) → الاسم ييجي على طول بعد المدح من غير سكتة
+            // v47: الاسم كان بييجي متأخر/مبحوح فوق اللي قبله — setNextMediaPlayer على أجهزة كان بيبدأ اللي بعده
+            // قبل ما الأول يخلص أو يسيب سكتة. دلوقتي اللي بعده بيبدأ من onCompletion نفسه فورًا، واحد ورا التاني.
             val ps = names.map { n -> val fd = am.openFd(n!!); val p = MediaPlayer(); p.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length); fd.close(); p.prepare(); p }
             for (i in ps.indices) {
                 val p = ps[i]
-                if (i + 1 < ps.size) try { p.setNextMediaPlayer(ps[i + 1]) } catch (_: Throwable) { }
                 p.setOnCompletionListener {
                     if (g != vgen) { it.release(); return@setOnCompletionListener }
-                    if (i + 1 < ps.size) mp = ps[i + 1] else { if (mp === it) mp = null; chainDone(g) }
+                    if (i + 1 < ps.size) { mp = ps[i + 1]; try { ps[i + 1].start() } catch (_: Throwable) { chainDone(g) } }
+                    else { if (mp === it) mp = null; chainDone(g) }
                     it.release()
                 }
             }
@@ -329,7 +330,13 @@ object Snd {
     /** v29: فيه تسجيل للمفتاح ده؟ (A2R-AUDIO2 أو الأصلي — الاتنين بيتفكّوا في assets/v وقت البناء، الجديد فوق القديم) */
     fun has(key: String): Boolean = arrayOf("v/" + key + (if (girl) "_girl" else "_boy") + ".ogg", "v/$key.ogg").any { n -> try { am.openFd(n).close(); true } catch (_: Throwable) { false } }
     /** v29: كلمة المدح + اسم الطفل بعدها (لو فيه اسم وله تسجيل) — لو تسجيل الاسم ناقص: المدح بس، من غير أي رسالة */
-    fun praiseN(i: Int) { val nk = Kid.clip(); if (nk != null && has("p$i")) chain(listOf("p$i", nk), "", true) else say("p$i", true) }   // v44: المدح + الاسم محميين
+    // v47: المدح بالدلع (يا بطل/يا بطلة) مش بالاسم كل مرة. الاسم بس لما withName (مناسبة كبيرة).
+    // تسجيل الدلع nick_boy/nick_girl لسه مش موجود → المدح لوحده لحد ما يتسجل (في شيت الأصوات).
+    fun praiseN(i: Int, withName: Boolean = false) {
+        if (!has("p$i")) { say("p$i", true); return }
+        val nk = if (withName) Kid.clip() else if (has("nick")) "nick" else null
+        if (nk != null) chain(listOf("p$i", nk), "", true) else say("p$i", true)
+    }
     fun stopVoice() { vgen++; stopQuick(); synchronized(waitQ) { waitQ.clear() }; protGen = -1; killMp(); Tts.stop(); ttsAt = 0L }   // v44: الخروج بيمسح الطابور كمان
 
     fun pcm(s: ShortArray, vol: Float = 1f) {
@@ -800,7 +807,7 @@ object Ico {
             "t_abcpop" -> { q.ci(50f, 38f, 27f, col); q.tx("أ", 50f, 38f, 34f, ac); q.ln(50f, 65f, 50f, 90f, 5f, ink) }
             "t_numgap" -> { q.rr(8f, 34f, 32f, 66f, 6f, col); q.rr(38f, 34f, 62f, 66f, 6f, ac); q.rr(68f, 34f, 92f, 66f, 6f, col)
                 q.tx("؟", 50f, 50f, 26f, ink) }
-            "t_whack", "t_slice", "t_ice", "t_fly", "t_keymaze", "t_quizshow", "t_detective", "t_daily", "t_avatar" -> NgIco.glyph(q, k, col, ac, ink)   // v35
+            "t_whack", "t_slice", "t_ice", "t_fly", "t_keymaze", "t_quizshow", "t_detective", "t_daily", "t_avatar", "t_basket", "t_pizza", "t_train", "t_bubblenum", "t_butterfly", "t_penalty", "t_tennis", "t_swim", "t_archery", "t_rope" -> NgIco.glyph(q, k, col, ac, ink)   // v35
             else -> { q.ci(50f, 50f, 26f, col) }
         }
     }
@@ -2199,13 +2206,18 @@ class Fx(ctx: Context) : View(ctx) {
     val PRAISE_B = arrayOf("برافو!", "شاطر يا حبيبي!", "جميل أوي!", "هايل!", "ممتاز!", "الله! حلو أوي!")
     init { isClickable = false; isFocusable = false }
     override fun onTouchEvent(event: MotionEvent?) = false
+    var winN = 0   // v47: عدّاد مرات الفوز — المدح الصوتي مش كل جولة
     fun celebrate(text: String? = null, voice: Boolean = true, big: Boolean = true) {
         val d = resources.displayMetrics.density
         val n = if (big) 46 else 18
         val pr = if (G.girl) PRAISE_G else PRAISE_B
         // v30: نفس رقم المدح للكلام والكتابة. لو فيه اسم متسجّل: مش بنختار «شاطرة يا حبيبتي» (تسجيلها فيه «يا حبيبتي» فهيبقى «يا» مرتين)
-        val idx = if (Kid.clip() != null) Snd.PRAISE_OK.filter { it != 1 }.pick() else Snd.PRAISE_OK.pick()
-        msg = text ?: Kid.praise(pr[idx]); msgT = 0f
+        val idx = Snd.PRAISE_OK.filter { it != 1 }.pick()
+        // v47: كل جولة = نجمة وصوت قصير و«يا بطل/يا بطلة» مكتوبة. المدح الصوتي كل 3 جولات أو مع ستيكر،
+        // والاسم نفسه كل 9 جولات بس (والترحيب والشهادة زي ما هما بالاسم).
+        if (big && text == null) winN++
+        val speakPraise = voice && text == null && big && (winN % 3 == 0)
+        msg = text ?: if (speakPraise) pr[idx] + G.t(" يا بطلة!", " يا بطل!") else G.t("يا بطلة!", "يا بطل!"); msgT = 0f
         showAv = text == null && Av.on()
         var un = false
         if (big && text == null) { un = Stars.add(); msg += " ⭐"; if (un) postDelayed({ celebrate("ستيكر جديد! 🎁", false, false) }, 2300) }   // v44: الكلام بتاعه بقى في الطابور بعد المدح
@@ -2213,9 +2225,9 @@ class Fx(ctx: Context) : View(ctx) {
             val a = rnd(0f, 6.283f); val v = rnd(250f, 750f) * d / 2.2f
             pts.add(Pt(width / 2f, height * 0.45f, cos(a) * v, sin(a) * v - 300f * d / 2.2f, rnd(0f, 360f), rnd(-200f, 200f), listOf(Sh.HEART, Sh.STAR, Sh.CIRCLE, Sh.FLOWER).pick(), K.bc(K.PALETTE[listOf(0, 2, 4, 6, 7, 8).pick()]), rnd(14f, 30f) * d, rnd(1.6f, 2.4f)))
         }
-        if (big) Snd.chime()
+        if (big) { if (speakPraise) Snd.chime() else Snd.ding() }   // v47: صوت قصير في الجولات العادية
         val sc0 = (context as? MainActivity)?.cur
-        if (voice && text == null) { val g0 = Snd.vgen; val sc = sc0; postDelayed({ if (Snd.vgen == g0 && (context as? MainActivity)?.cur === sc) Snd.queue("praise") { Snd.praiseN(idx) } }, 300) }   // v44: المدح بيستنى اسم الإجابة (مبيقطعوش)
+        if (speakPraise || (voice && text == null && un)) { val g0 = Snd.vgen; val sc = sc0; val wn = winN; postDelayed({ if (Snd.vgen == g0 && (context as? MainActivity)?.cur === sc) Snd.queue("praise") { Snd.praiseN(idx, wn % 9 == 0) } }, 300) }   // v47
         if (un) postDelayed({ if ((context as? MainActivity)?.cur === sc0) Snd.queue("v_unlock") { Snd.sayP("v_unlock") } }, 360)   // v44: «ستيكر جديد» بعد المدح + الاسم وقبل السؤال الجاي   // v30: مايتقالش بعد الخروج من اللعبة
         if (!running) { running = true; last = SystemClock.uptimeMillis(); postOnAnimation(tick) }
     }
@@ -2525,7 +2537,7 @@ class MainActivity : Activity() {
 
 // ====================== الشاشة الرئيسية ======================
 // الألعاب التعليمية الأول، وبعدهم قسم الحركة واللعب
-val EDU_KEYS = setOf("t_color", "t_cbn", "t_letters", "t_traceen", "t_tracenum", "t_letters_twin", "t_abcpop", "t_count", "t_oddeven", "t_numgap", "t_countdown", "t_sort", "t_lp", "t_sum", "t_sub", "t_shapes", "t_mixlab", "t_english", "t_bigsmall", "t_first", "t_forms", "t_fruitcol", "t_mix", "t_more", "t_bigger", "t_numorder", "t_sound", "t_lettergap", "t_wordpic", "t_colshapes", "t_ennum", "t_enabc", "t_nextnum", "t_lorder", "t_mult", "t_math20", "t_spell", "t_quizshow", "t_daily")   // v35
+val EDU_KEYS = setOf("t_color", "t_cbn", "t_letters", "t_traceen", "t_tracenum", "t_letters_twin", "t_abcpop", "t_count", "t_oddeven", "t_numgap", "t_countdown", "t_sort", "t_lp", "t_sum", "t_sub", "t_shapes", "t_mixlab", "t_english", "t_bigsmall", "t_first", "t_forms", "t_fruitcol", "t_mix", "t_more", "t_bigger", "t_numorder", "t_sound", "t_lettergap", "t_wordpic", "t_colshapes", "t_ennum", "t_enabc", "t_nextnum", "t_lorder", "t_mult", "t_math20", "t_spell", "t_quizshow", "t_daily", "t_train", "t_bubblenum")   // v47
 fun isEdu(k: String) = EDU_KEYS.contains(k)
 
 class Home(a: MainActivity) : Screen(a) {
@@ -2650,6 +2662,18 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("المحققة الصغيرة", "t_detective", "", 0xFFE0A030.toInt(), bname = "المحقق الصغير", minAge = 2) { DetectiveG(it) },
         Tile("تحدي النهارده", "t_daily", "", 0xFF26A69A.toInt(), minAge = 2) { DailyG(it) },
         Tile("شكلي", "t_avatar", "", 0xFFFF8AD8.toInt()) { AvatarScreen(it) },
+        Tile("كرة السلة", "t_basket", "", 0xFFFF8A3D.toInt()) { BasketG(it) },
+        Tile("بيتزا الشيف", "t_pizza", "", 0xFFFF7043.toInt()) { PizzaG(it) },
+        Tile("قطار الأشكال", "t_train", "", 0xFF26A69A.toInt()) { TrainG(it) },
+        Tile("فقاقيع الأرقام", "t_bubblenum", "", 0xFF42A5F5.toInt()) { BubbleNumG(it) },
+        Tile("صيد الفراشات", "t_butterfly", "", 0xFFAB47BC.toInt()) { ButterflyG(it) },
+        Tile("كورة القدم", "t_football", "", 0xFF43A047.toInt()) { FootGame(it) },
+        Tile("سباق العربيات", "t_race", "", 0xFFE64A19.toInt()) { RaceGame(it) },
+        Tile("ضربات الجزاء", "t_penalty", "", 0xFF2E7D32.toInt()) { PenaltyG(it) },
+        Tile("التنس", "t_tennis", "", 0xFF7CB342.toInt()) { TennisG(it) },
+        Tile("سباق السباحة", "t_swim", "", 0xFF0288D1.toInt()) { SwimG(it) },
+        Tile("الرماية", "t_archery", "", 0xFF8D6E63.toInt(), minAge = 1) { ArcheryG(it) },
+        Tile("نط الحبل", "t_rope", "", 0xFFFF7043.toInt()) { RopeG(it) },
         Tile("نجومي", "t_stars", "⭐", 0xFFFFC83D.toInt()) { StarsScreen(it) }
     )
     fun allShown(): List<Tile> = if (G.age >= 3) tiles else tiles.filter { !(it.girlOnly && !G.girl) && G.age >= it.minAge }
@@ -2662,8 +2686,11 @@ class Home(a: MainActivity) : Screen(a) {
         House("حروف وأرقام", "h_edu", "t_letters", 0xFF2EC4B6.toInt()),
         House("حكايات", "h_stories", "t_stories", 0xFF6D3FC8.toInt()),
         House("نجومي", "t_stars", "t_stars", 0xFFFFA000.toInt()),
-        House("جديد", "h_new", "", 0xFFE84A5F.toInt()))
-    fun secOf(k: String): Int = if (ART_KEYS.contains(k)) 0 else if (STORY_KEYS.contains(k)) 3 else if (k == "t_stars") 4 else if (isEdu(k)) 2 else 1
+        House("جديد", "h_new", "", 0xFFE84A5F.toInt()),
+        House("بحث", "h_search", "", 0xFF26A69A.toInt()),
+        House("ألعاب رياضة", "h_sport", "t_basket", 0xFF2E9E44.toInt()))   // v47: قسم الرياضة رقمه 7 عشان أرقام الأقسام القديمة متتغيرش
+    val SPORT_KEYS = setOf("t_basket", "t_football", "t_penalty", "t_bowl", "t_golf", "t_tennis", "t_swim", "t_archery", "t_rope", "t_race")   // v47
+    fun secOf(k: String): Int = if (SPORT_KEYS.contains(k)) 7 else if (ART_KEYS.contains(k)) 0 else if (STORY_KEYS.contains(k)) 3 else if (k == "t_stars") 4 else if (isEdu(k)) 2 else 1
     val sec: Int get() = a.homeSec
     fun shownList(): List<Tile> { val all = allShown(); return when (sec) { -1 -> emptyList(); 5 -> all.filter { Fresh.isNew(it.key) }; 6 -> searchHits(all); else -> all.filter { secOf(it.key) == sec } } }
     // v29: البحث — بيقارن بالاسم (بنت/ولد) بعد توحيد الحروف، وبالاسم الإنجليزي (المفتاح + كلمات زيادة)
@@ -2680,13 +2707,13 @@ class Home(a: MainActivity) : Screen(a) {
         "t_memory" to "memory match cards", "t_animals" to "animals animal zoo", "t_letters" to "letters abc arabic", "t_traceen" to "english letters abc", "t_tracenum" to "numbers 123",
         "t_stars" to "stars", "t_stories" to "stories story", "t_cake" to "cake", "t_doll" to "doll dress", "t_snowman" to "snowman snow", "t_garden" to "garden flowers",
         "t_whack" to "whack mole خلد", "t_slice" to "fruit slice ninja فاكهه", "t_ice" to "ice break تلج", "t_fly" to "flappy bird fly عصفوره", "t_keymaze" to "key maze door مفتاح متاهه",
-        "t_quizshow" to "quiz show millionaire مسابقه", "t_detective" to "detective puzzle logic لغز", "t_daily" to "daily challenge today تحدي", "t_avatar" to "avatar me character شكل")
+        "t_quizshow" to "quiz show millionaire مسابقه", "t_detective" to "detective puzzle logic لغز", "t_daily" to "daily challenge today تحدي", "t_avatar" to "avatar me character شكل", "t_basket" to "basketball basket ball سله باسكيت", "t_pizza" to "pizza chef بيتزا", "t_train" to "train shapes pattern قطار اشكال", "t_bubblenum" to "bubble numbers فقاقيع ارقام", "t_butterfly" to "butterfly catch فراشات", "t_penalty" to "penalty football soccer جزاء كوره", "t_tennis" to "tennis تنس", "t_swim" to "swim swimming race سباحه", "t_archery" to "archery bow arrow رمايه", "t_rope" to "jump rope skipping حبل نط", "t_football" to "football soccer كوره قدم", "t_race" to "car race سباق عربيات")
     fun searchHits(all: List<Tile>): List<Tile> {
         val q = norm(a.searchQ); if (q.isEmpty()) return emptyList()
         return all.filter { t -> norm(t.name).contains(q) || (t.bname.isNotEmpty() && norm(t.bname).contains(q)) || norm(t.key.removePrefix("t_")).contains(q) || norm(EN_ALIAS[t.key] ?: "").contains(q) }
     }
     // v29: بيت «جديد» دايمًا موجود؛ اللعبة بتخرج منه بعد ما تتفتح مرتين (فتح حقيقي، مش أول دوسة اللي بتقول الاسم)، ولو فضي بيقول «مفيش ألعاب جديدة دلوقتي»
-    fun houses(): List<Int> = arrayListOf(5, 0, 1, 2, 3, 4)
+    fun houses(): List<Int> = arrayListOf(5, 0, 1, 7, 2, 3, 4)   // v47: الرياضة بعد الألعاب
     var hList: List<Int> = emptyList(); val hRects = ArrayList<RectF>(); val backR = RectF()
     /** v28: أول دوسة على اللعبة بتقول اسمها وتكبّرها، والدوسة التانية بتفتحها */
     var selI = -1
@@ -2736,7 +2763,7 @@ class Home(a: MainActivity) : Screen(a) {
         "t_enabc", "t_ennum", "t_english", "t_abcpop", "t_count", "t_numorder",
         "t_more", "t_bigsmall", "t_bigger", "t_oddeven", "t_nextnum", "t_numgap",
         "t_countdown", "t_sum", "t_sub", "t_wordpic", "t_spell",
-        "t_math20", "t_mult", "t_quizshow", "t_daily",   // v35
+        "t_math20", "t_mult", "t_quizshow", "t_daily", "t_train", "t_bubblenum",   // v47
     )
     val FUN_ORDER = arrayOf(
         "t_bubbles", "t_balloons", "t_piano", "t_gallery", "t_board", "t_animals",
@@ -2752,10 +2779,11 @@ class Home(a: MainActivity) : Screen(a) {
         "t_football", "t_bowl", "t_golf", "t_race", "t_pipes", "t_clinic", "t_mech",   // v30: الميكانيكي جنب العيادة في «ألعاب»
         "t_clock",
         "t_whack", "t_slice", "t_ice", "t_fly", "t_avatar", "t_keymaze", "t_detective",   // v35
+        "t_basket", "t_pizza", "t_butterfly",   // v47
     )
     // v39: آخر دفعة ألعاب انضافت — بتظهر الأول جوه كل بيت (وفي «جديد» والبحث) بترتيب إضافتها، وبعدها الباقي بالترتيب القديم.
     // مش مربوطة بعلامة «جديد». في كل إصدار جديد: استبدل القايمة دي بالألعاب اللي اتضافت فيه.
-    val LATEST_KEYS = listOf("t_whack", "t_slice", "t_ice", "t_fly", "t_keymaze", "t_detective", "t_quizshow", "t_daily", "t_avatar")
+    val LATEST_KEYS = listOf("t_basket", "t_penalty", "t_tennis", "t_swim", "t_archery", "t_rope", "t_football", "t_race", "t_pizza", "t_train", "t_bubblenum", "t_butterfly")   // v47
     fun latestRank(k: String): Int { val i = LATEST_KEYS.indexOf(k); return if (i < 0) 1000 else i }
     val STORY_KEYS = setOf("t_stories", "t_qstories", "t_pstories", "t_mstories")
     val ORD: Map<String, Int> by lazy { (EDU_ORDER.asList() + FUN_ORDER.asList()).withIndex().associate { it.value to it.index } }
@@ -5124,8 +5152,8 @@ class Memory(a: MainActivity) : Screen(a) {
     override val titleKey = "t_memory"
     init { vlater(1500) { Snd.say("t_memory") } }
     var level = G.diff()
-    var MAXL = min(4, G.diff() + 2)
-    val LEVELS = arrayOf(intArrayOf(2, 2), intArrayOf(3, 2), intArrayOf(4, 2), intArrayOf(4, 3), intArrayOf(4, 4))
+    var MAXL = min(6, G.diff() + 3)   // v47
+    val LEVELS = arrayOf(intArrayOf(2, 2), intArrayOf(3, 2), intArrayOf(4, 2), intArrayOf(4, 3), intArrayOf(4, 4), intArrayOf(5, 4), intArrayOf(6, 4))   // v47: شبكتين جداد
     class Card(val k: String, var open: Boolean = false, var done: Boolean = false, var flip: Float = 0f)
     val cards = ArrayList<Card>(); val rects = ArrayList<RectF>()
     var first: Card? = null; var lock = false
@@ -8780,6 +8808,487 @@ object KUpd {
         return true
     }
 }
+// ====================== v47: ألعاب جديدة ======================
+// ---------- كرة السلة ----------
+class BasketG(a: MainActivity) : Screen(a) {
+    override val title = "كرة السلة"; override val titleKey = "t_basket"; override val holdHome = true
+    var bx = 0f; var by = 0f; var vx = 0f; var vy = 0f; var flying = false; var scored = false
+    var sx = -1f; var sy = 0f; var ex = 0f; var ey = 0f; var aim = false
+    var t = 0f; var got = 0; var ballR = 0f
+    fun need() = 3 + Lv.band()
+    fun hoopX() = W / 2f + sin(t * (0.5f + Lv.t("basket") * 1.3f)) * W * (0.08f + Lv.t("basket") * 0.24f)
+    fun hoopY() = topH + (H - topH) * (0.30f - Lv.t("basket") * 0.08f)
+    fun reset() { bx = W / 2f; by = H - ballR * 2.6f; vx = 0f; vy = 0f; flying = false; scored = false; invalidate() }
+    override fun layout() { ballR = min(W * 0.075f, dp(42f)); if (!flying && bx == 0f) reset() }
+    init { startAnim() }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFFFF3E0.toInt(), 0xFFE3F2FD.toInt()); sparkleBg(c, 47L)
+        // أرضية الملعب
+        p.color = 0xFFE8B06A.toInt(); c.drawRect(0f, H - dp(46f), W.toFloat(), H.toFloat(), p)
+        sp.color = 0x88FFFFFF.toInt(); sp.strokeWidth = dp(3f); c.drawLine(0f, H - dp(46f), W.toFloat(), H - dp(46f), sp)
+        c.drawCircle(W / 2f, H - dp(46f), W * 0.16f, sp)
+        val hx = hoopX(); val hy = hoopY(); val hw = ballR * 2.5f
+        // اللوحة والسلة
+        box(c, RectF(hx - hw * 0.85f, hy - ballR * 2.5f, hx + hw * 0.85f, hy - ballR * 0.55f), K.WHITE)
+        sp.color = 0xFFFF7043.toInt(); sp.strokeWidth = dp(4f); c.drawRect(hx - hw * 0.42f, hy - ballR * 1.85f, hx + hw * 0.42f, hy - ballR * 0.8f, sp)
+        sp.color = 0xFFE64A19.toInt(); sp.strokeWidth = dp(5f); c.drawLine(hx - hw / 2f, hy, hx + hw / 2f, hy, sp)
+        sp.color = 0xAAFFFFFF.toInt(); sp.strokeWidth = dp(2f)
+        for (i in 0..4) { val x0 = hx - hw / 2f + hw * i / 4f; c.drawLine(x0, hy, hx + (x0 - hx) * 0.55f, hy + ballR * 1.5f, sp) }
+        c.drawLine(hx - hw * 0.28f, hy + ballR * 1.5f, hx + hw * 0.28f, hy + ballR * 1.5f, sp)
+        if (aim && sx >= 0f) { sp.color = 0x99FF3B5C.toInt(); sp.strokeWidth = dp(3f); c.drawLine(bx, by, ex, ey, sp) }
+        // الكرة
+        p.color = 0x33000000; c.drawCircle(bx + dp(2f), by + dp(3f), ballR, p)
+        p.color = 0xFFFF8A3D.toInt(); c.drawCircle(bx, by, ballR, p)
+        sp.color = 0xFF8D4E1F.toInt(); sp.strokeWidth = dp(2.5f)
+        c.drawLine(bx - ballR, by, bx + ballR, by, sp); c.drawLine(bx, by - ballR, bx, by + ballR, sp)
+        c.drawArc(RectF(bx - ballR * 1.5f, by - ballR, bx - ballR * 0.25f, by + ballR), -60f, 120f, false, sp)
+        c.drawArc(RectF(bx + ballR * 0.25f, by - ballR, bx + ballR * 1.5f, by + ballR), 120f, 120f, false, sp)
+        label(c, "🏀 " + arNum(got) + "/" + arNum(need()), W / 2f, topH + dp(18f), dp(20f), K.PURPLE_D)
+        levelPips(c, Lv.max(), Lv.get("basket"))
+    }
+    override fun step(dt: Float): Boolean {
+        t += dt
+        if (flying) {
+            val prevY = by; bx += vx * dt; by += vy * dt; vy += dp(1500f) * dt
+            if (bx < ballR) { bx = ballR; vx = -vx * 0.7f }; if (bx > W - ballR) { bx = W - ballR; vx = -vx * 0.7f }
+            val hx = hoopX(); val hy = hoopY()
+            if (!scored && vy > 0 && prevY < hy && by >= hy && abs(bx - hx) < ballR * 1.05f) {
+                scored = true; got++; Snd.ding(); Snd.pop()
+                if (got >= need()) { got = 0; Lv.up("basket"); later(350) { a.fx.celebrate() } }
+            }
+            if (by > H - dp(46f) - ballR) { by = H - dp(46f) - ballR; if (abs(vy) > dp(260f)) vy = -vy * 0.45f else { flying = false; later(500) { reset() } } }
+        }
+        return a.cur === this
+    }
+    override fun touch(e: MotionEvent) {
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> if (!flying && hypot(e.x - bx, e.y - by) < ballR * 3.2f) { sx = e.x; sy = e.y; ex = e.x; ey = e.y; aim = true }
+            MotionEvent.ACTION_MOVE -> if (aim) { ex = e.x; ey = e.y; invalidate() }
+            MotionEvent.ACTION_UP -> if (aim) {
+                aim = false; val dx = ex - sx; val dy = ey - sy
+                if (dy < -dp(24f)) { vx = dx * 2.4f; vy = dy * 2.9f; flying = true; scored = false; Snd.swoosh(); startAnim() }
+                sx = -1f; invalidate()
+            }
+        }
+    }
+}
+
+// ---------- بيتزا الشيف ----------
+class PizzaG(a: MainActivity) : Screen(a) {
+    override val title = G.t("بيتزا الشيف", "بيتزا الشيف"); override val titleKey = "t_pizza"
+    val TOP = arrayOf("🍅", "🧀", "🫑", "🍄", "🌽", "🫒")
+    val NAMES = arrayOf("طماطم", "جبنة", "فلفل", "مشروم", "درة", "زيتون")
+    var order = ArrayList<Int>(); var added = ArrayList<Int>(); var miss = 0; var done = false
+    val tray = ArrayList<RectF>()
+    init { newRound() }
+    fun newRound() {
+        val n = 2 + Lv.band() + if (Lv.t("pizza") > 0.6f) 1 else 0
+        order = (0 until TOP.size).shuffled(RND).take(n.coerceAtMost(5)).toCollection(ArrayList())
+        added.clear(); miss = 0; done = false; layout(); invalidate()
+    }
+    override fun layout() {
+        tray.clear(); if (W == 0) return
+        val n = TOP.size; val g = dp(8f); val cw = min((W - g * (n + 1)) / n, dp(86f))
+        val y = H - dp(16f) - cw; var x = W / 2f - (n * cw + (n - 1) * g) / 2f
+        for (i in 0 until n) { tray.add(RectF(x, y, x + cw, y + cw)); x += cw + g }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFFFF7E8.toInt(), 0xFFFFE3EC.toInt()); sparkleBg(c, 48L)
+        label(c, G.t("حطي على البيتزا:", "حط على البيتزا:"), W / 2f, topH + dp(24f), dp(19f), K.PURPLE_D)
+        // الطلب
+        val s = dp(44f); var x = W / 2f + (order.size * s) / 2f
+        for (o in order) { val r = RectF(x - s, topH + dp(40f), x, topH + dp(40f) + s); box(c, r, if (added.contains(o)) 0xFFC8F2C8.toInt() else K.WHITE, added.contains(o)); emoji(c, TOP[o], r.centerX(), r.centerY(), s * 0.62f); x -= s + dp(6f) }
+        // البيتزا
+        val cx = W / 2f; val cy = topH + (H - topH) * 0.52f; val rad = min(W * 0.36f, (H - topH) * 0.27f)
+        p.color = 0xFFE8A84C.toInt(); c.drawCircle(cx, cy, rad, p)
+        p.color = 0xFFFFD93D.toInt(); c.drawCircle(cx, cy, rad * 0.88f, p)
+        val pos = arrayOf(floatArrayOf(-0.45f, -0.3f), floatArrayOf(0.4f, -0.42f), floatArrayOf(0f, 0.05f), floatArrayOf(-0.42f, 0.42f), floatArrayOf(0.45f, 0.38f))
+        for (i in added.indices) emoji(c, TOP[added[i]], cx + pos[i % pos.size][0] * rad, cy + pos[i % pos.size][1] * rad, rad * 0.42f)
+        if (done) label(c, "😋", cx + rad * 0.8f, cy - rad * 0.8f, rad * 0.4f, K.WHITE)
+        for (i in tray.indices) {
+            val r = tray[i]; val hint = miss >= 2 && order.contains(i) && !added.contains(i)
+            box(c, r, if (added.contains(i)) 0xFFD8D8D8.toInt() else K.WHITE, hint)
+            emoji(c, TOP[i], r.centerX(), r.centerY() - r.height() * 0.08f, r.width() * 0.52f)
+            label(c, NAMES[i], r.centerX(), r.bottom - r.height() * 0.14f, r.height() * 0.17f, K.PURPLE_D)
+        }
+        levelPips(c, Lv.max(), Lv.get("pizza"))
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || done) return
+        val i = tray.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0 || added.contains(i)) return
+        if (order.contains(i)) {
+            added.add(i); Snd.pop(); miss = 0
+            if (added.size >= order.size) { done = true; Snd.ding(); Lv.up("pizza"); later(500) { a.fx.celebrate() }; later(2600) { newRound() } }
+        } else { miss++; Snd.boop() }
+        invalidate()
+    }
+}
+
+// ---------- قطار الأشكال ----------
+class TrainG(a: MainActivity) : Screen(a) {
+    override val title = "قطار الأشكال"; override val titleKey = "t_train"
+    val SHAPES = intArrayOf(Sh.CIRCLE, Sh.STAR, Sh.HEART, Sh.SQUARE, Sh.TRIANGLE, Sh.FLOWER)
+    var seq = ArrayList<Int>(); var opts = ArrayList<Int>(); var good = 0; var got = 0; var miss = 0; var won = false
+    val optR = ArrayList<RectF>()
+    init { newRound() }
+    fun newRound() {
+        val kinds = if (Lv.band() == 0) 2 else 3
+        val pool = (0 until SHAPES.size).shuffled(RND).take(kinds)
+        val len = 3 + Lv.band() + if (Lv.t("train") > 0.55f) 1 else 0
+        seq.clear(); for (i in 0 until len) seq.add(pool[i % kinds])
+        val next = pool[len % kinds]
+        opts = (listOf(next) + (0 until SHAPES.size).filter { it != next }.shuffled(RND).take(2)).shuffled(RND).toCollection(ArrayList())
+        good = opts.indexOf(next); miss = 0; won = false; layout(); invalidate()
+    }
+    override fun layout() {
+        optR.clear(); if (W == 0) return
+        val n = 3; val g = dp(12f); val cw = min((W - g * (n + 1)) / n, dp(110f)); val y = H - dp(24f) - cw
+        var x = W / 2f - (n * cw + (n - 1) * g) / 2f
+        for (i in 0 until n) { optR.add(RectF(x, y, x + cw, y + cw)); x += cw + g }
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFE3F2FD.toInt(), 0xFFEAFBE0.toInt()); sparkleBg(c, 49L)
+        label(c, G.t("إيه اللي جاي في القطار؟", "إيه اللي جاي في القطار؟"), W / 2f, topH + dp(26f), dp(20f), K.PURPLE_D)
+        val n = seq.size + 1; val cw = min((W - dp(24f)) / n, dp(92f)); val ch = cw * 0.82f
+        val y = topH + (H - topH) * 0.30f; var x = W - dp(12f)
+        // القضبان
+        sp.color = 0xFF8D6E63.toInt(); sp.strokeWidth = dp(5f); c.drawLine(dp(8f), y + ch + dp(12f), W - dp(8f), y + ch + dp(12f), sp)
+        for (i in 0 until n) {
+            val r = RectF(x - cw, y, x, y + ch)
+            val isQ = i == n - 1
+            box(c, r, if (isQ) K.WHITE else K.PALETTE[seq[i] % K.PALETTE.size], isQ && (won || miss >= 2))
+            if (isQ && !won) label(c, "؟", r.centerX(), r.centerY(), ch * 0.55f, K.PURPLE_D)
+            else Sh.draw(c, SHAPES[if (isQ) opts[good] else seq[i]], RectF(r.centerX() - ch * 0.3f, r.centerY() - ch * 0.3f, r.centerX() + ch * 0.3f, r.centerY() + ch * 0.3f), K.WHITE, false)
+            p.color = K.INK; c.drawCircle(r.left + cw * 0.25f, r.bottom + dp(6f), dp(7f), p); c.drawCircle(r.right - cw * 0.25f, r.bottom + dp(6f), dp(7f), p)
+            x -= cw + dp(4f)
+        }
+        for (i in optR.indices) { val r = optR[i]; box(c, r, K.WHITE, miss >= 2 && i == good); val s = r.width() * 0.3f; Sh.draw(c, SHAPES[opts[i]], RectF(r.centerX() - s, r.centerY() - s, r.centerX() + s, r.centerY() + s), K.PALETTE[opts[i] % K.PALETTE.size], false) }
+        label(c, "⭐ " + arNum(got) + "/5", W / 2f, H - dp(140f), dp(18f), K.PURPLE_D)
+        levelPips(c, Lv.max(), Lv.get("train"))
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || won) return
+        val i = optR.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
+        if (i == good) { won = true; got++; Snd.ding(); if (got >= 5) { got = 0; Lv.up("train"); later(500) { a.fx.celebrate() } }; later(1500) { newRound() } }
+        else { miss++; Snd.boop() }
+        invalidate()
+    }
+}
+
+// ---------- فقاقيع الأرقام ----------
+class BubbleNumG(a: MainActivity) : Screen(a) {
+    override val title = "فقاقيع الأرقام"; override val titleKey = "t_bubblenum"; override val holdHome = true
+    class B(val n: Int, var x: Float, var y: Float, val r: Float, val v: Float, val col: Int) { var gone = false }
+    val bs = ArrayList<B>(); var next = 1; var miss = 0; var t = 0f
+    init { newRound(); startAnim() }
+    fun count() = 5 + Lv.band() * 2 + if (Lv.t("bubblenum") > 0.6f) 2 else 0
+    fun newRound() {
+        bs.clear(); next = 1; miss = 0
+        val n = count()
+        for (i in 1..n) bs.add(B(i, rnd(0.14f, 0.86f), rnd(0.25f, 0.95f), rnd(0.075f, 0.1f), rnd(0.018f, 0.04f) * (1f + Lv.t("bubblenum")), K.PALETTE[i % K.PALETTE.size]))
+        invalidate()
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFBFE3FF.toInt(), 0xFFE0F7FA.toInt())
+        label(c, G.t("فرقعي رقم ", "فرقع رقم ") + arNum(next), W / 2f, topH + dp(24f), dp(22f), K.PURPLE_D)
+        for (b in bs) {
+            if (b.gone) continue
+            val x = b.x * W + sin(t * 1.4f + b.n) * dp(8f); val y = topH + b.y * (H - topH); val r = b.r * W
+            p.color = b.col; p.alpha = 150; c.drawCircle(x, y, r, p); p.alpha = 255
+            sp.color = K.WHITE; sp.strokeWidth = dp(2.5f); c.drawCircle(x, y, r, sp)
+            if (miss >= 2 && b.n == next) { sp.color = K.GOLD; sp.strokeWidth = dp(5f); c.drawCircle(x, y, r + dp(5f), sp) }
+            p.color = 0x66FFFFFF; c.drawOval(RectF(x - r * 0.55f, y - r * 0.7f, x - r * 0.15f, y - r * 0.3f), p)
+            label(c, arNum(b.n), x, y, r * 0.85f, K.WHITE)
+        }
+        levelPips(c, Lv.max(), Lv.get("bubblenum"))
+    }
+    override fun step(dt: Float): Boolean {
+        t += dt
+        for (b in bs) { if (!b.gone) { b.y -= b.v * dt; if (b.y < 0.06f) b.y = 0.98f } }
+        return a.cur === this
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN) return
+        val b = bs.filter { !it.gone }.minByOrNull { hypot(it.x * W - e.x, topH + it.y * (H - topH) - e.y) } ?: return
+        if (hypot(b.x * W - e.x, topH + b.y * (H - topH) - e.y) > b.r * W * 1.25f) return
+        if (b.n == next) {
+            b.gone = true; Snd.pop(); miss = 0; next++
+            if (next > count()) { Lv.up("bubblenum"); later(400) { a.fx.celebrate() }; later(2400) { newRound() } }
+        } else { miss++; Snd.boop() }
+        invalidate()
+    }
+}
+
+// ---------- صيد الفراشات ----------
+class ButterflyG(a: MainActivity) : Screen(a) {
+    override val title = "صيد الفراشات"; override val titleKey = "t_butterfly"; override val holdHome = true
+    class F(val col: Int, var x: Float, var y: Float, var vx: Float, var vy: Float, val ph: Float) { var gone = false }
+    val fs = ArrayList<F>(); var want = 0; var got = 0; var miss = 0; var t = 0f
+    init { newRound(); startAnim() }
+    fun newRound() {
+        fs.clear(); miss = 0
+        val n = 4 + Lv.band() * 2
+        want = rndi(K.NAMED.size)
+        fs.add(F(want, rnd(0.2f, 0.8f), rnd(0.3f, 0.8f), rnd(-0.05f, 0.05f), rnd(-0.03f, 0.03f), rnd(0f, 6f)))
+        val others = (0 until K.NAMED.size).filter { it != want }.shuffled(RND)
+        for (i in 1 until n) fs.add(F(others[(i - 1) % others.size], rnd(0.12f, 0.88f), rnd(0.22f, 0.9f), rnd(-0.06f, 0.06f) * (1f + Lv.t("butterfly")), rnd(-0.04f, 0.04f), rnd(0f, 6f)))
+        fs.shuffle(RND); invalidate()
+    }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFEAFBE0.toInt(), 0xFFFFF6D6.toInt()); sparkleBg(c, 50L)
+        p.color = K.NAMED[want].first; c.drawCircle(W / 2f - dp(86f), topH + dp(24f), dp(15f), p)
+        sp.color = K.WHITE; sp.strokeWidth = dp(3f); c.drawCircle(W / 2f - dp(86f), topH + dp(24f), dp(15f), sp)
+        label(c, G.t("اصطادي الفراشة دي", "اصطاد الفراشة دي"), W / 2f + dp(16f), topH + dp(24f), dp(20f), K.PURPLE_D)
+        for (f in fs) {
+            if (f.gone) continue
+            val x = f.x * W; val y = topH + f.y * (H - topH) + sin(t * 3f + f.ph) * dp(10f); val s = dp(34f)
+            if (miss >= 2 && f.col == want) { sp.color = K.GOLD; sp.strokeWidth = dp(4f); c.drawCircle(x, y, s * 1.15f, sp) }
+            Sh.draw(c, Sh.BUTTERFLY, RectF(x - s, y - s, x + s, y + s), K.NAMED[f.col].first, false)
+        }
+        label(c, "🦋 " + arNum(got) + "/5", W / 2f, H - dp(26f), dp(19f), K.PURPLE_D)
+        levelPips(c, Lv.max(), Lv.get("butterfly"))
+    }
+    override fun step(dt: Float): Boolean {
+        t += dt
+        for (f in fs) {
+            if (f.gone) continue
+            f.x += f.vx * dt; f.y += f.vy * dt
+            if (f.x < 0.08f || f.x > 0.92f) f.vx = -f.vx; if (f.y < 0.12f || f.y > 0.94f) f.vy = -f.vy
+            f.x = f.x.coerceIn(0.06f, 0.94f); f.y = f.y.coerceIn(0.1f, 0.96f)
+        }
+        return a.cur === this
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN) return
+        val f = fs.filter { !it.gone }.minByOrNull { hypot(it.x * W - e.x, topH + it.y * (H - topH) - e.y) } ?: return
+        if (hypot(f.x * W - e.x, topH + f.y * (H - topH) - e.y) > dp(52f)) return
+        if (f.col == want) {
+            f.gone = true; got++; Snd.pop(); Snd.ding()
+            if (got >= 5) { got = 0; Lv.up("butterfly"); later(400) { a.fx.celebrate() }; later(2400) { newRound() } }
+            else later(700) { newRound() }
+        } else { miss++; Snd.boop() }
+        invalidate()
+    }
+}
+
+// ====================== v47: ألعاب رياضة جديدة ======================
+// ---------- ضربات الجزاء ----------
+class PenaltyG(a: MainActivity) : Screen(a) {
+    override val title = "ضربات الجزاء"; override val titleKey = "t_penalty"; override val holdHome = true
+    var t = 0f; var got = 0; var shots = 0; var bx = 0f; var by = 0f; var tx = 0f; var ty = 0f; var flying = false; var flyT = 0f; var msg = ""
+    init { startAnim() }
+    fun goalR(): RectF { val w = W * 0.78f; val h = (H - topH) * 0.34f; return RectF(W / 2f - w / 2f, topH + (H - topH) * 0.16f, W / 2f + w / 2f, topH + (H - topH) * 0.16f + h) }
+    fun keeperX(): Float { val g = goalR(); return g.centerX() + sin(t * (1.1f + Lv.t("penalty") * 1.8f)) * g.width() * (0.22f + Lv.t("penalty") * 0.14f) }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFF7BD148.toInt(), 0xFF4CAF50.toInt())
+        sp.color = 0x88FFFFFF.toInt(); sp.strokeWidth = dp(3f); c.drawLine(0f, H - dp(90f), W.toFloat(), H - dp(90f), sp); c.drawCircle(W / 2f, H - dp(90f), W * 0.14f, sp)
+        val g = goalR()
+        p.color = 0x33FFFFFF; c.drawRect(g, p)
+        sp.color = 0x55FFFFFF; sp.strokeWidth = dp(1.5f)
+        for (i in 1 until 8) c.drawLine(g.left + g.width() * i / 8f, g.top, g.left + g.width() * i / 8f, g.bottom, sp)
+        for (i in 1 until 5) c.drawLine(g.left, g.top + g.height() * i / 5f, g.right, g.top + g.height() * i / 5f, sp)
+        sp.color = K.WHITE; sp.strokeWidth = dp(7f); c.drawRect(g, sp)
+        // الحارس
+        val kx = keeperX(); val ky = g.bottom - g.height() * 0.32f; val ks = g.height() * 0.34f
+        emoji(c, "🧤", kx - ks * 0.8f, ky, ks); emoji(c, "🧤", kx + ks * 0.8f, ky, ks); emoji(c, "😀", kx, ky - ks * 0.55f, ks * 0.9f)
+        val br = dp(30f)
+        val px = if (flying) bx + (tx - bx) * flyT else W / 2f
+        val py = if (flying) by + (ty - by) * flyT - sin(flyT * PI.toFloat()) * dp(30f) else H - dp(120f)
+        val pr = if (flying) br * (1f - flyT * 0.45f) else br
+        p.color = K.WHITE; c.drawCircle(px, py, pr, p); sp.color = K.INK; sp.strokeWidth = dp(2.5f); c.drawCircle(px, py, pr, sp)
+        p.color = K.INK; c.drawCircle(px, py, pr * 0.34f, p)
+        label(c, G.t("دوسي على المرمى عشان تشوطي", "دوس على المرمى عشان تشوط"), W / 2f, topH + dp(24f), dp(18f), K.WHITE)
+        label(c, "⚽ " + arNum(got) + "/" + arNum(shots), W / 2f, H - dp(34f), dp(20f), K.WHITE)
+        if (msg.isNotEmpty()) label(c, msg, W / 2f, g.bottom + dp(34f), dp(24f), K.WHITE)
+        levelPips(c, Lv.max(), Lv.get("penalty"))
+    }
+    override fun step(dt: Float): Boolean {
+        t += dt
+        if (flying) {
+            flyT = min(1f, flyT + dt * 2.2f)
+            if (flyT >= 1f) {
+                flying = false; shots++
+                val g = goalR(); val kx = keeperX()
+                if (abs(tx - kx) < g.width() * 0.17f && ty > g.bottom - g.height() * 0.55f) { msg = "الحارس مسكها! 🧤"; Snd.boop() }
+                else { msg = "جووول! ⚽"; got++; Snd.ding(); Snd.chime() }
+                if (shots >= 5) { if (got >= 3) { Lv.up("penalty"); later(600) { a.fx.celebrate() } }; shots = 0; got = 0 }
+                later(1400) { msg = ""; invalidate() }
+            }
+        }
+        return a.cur === this
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || flying) return
+        val g = goalR(); if (!g.contains(e.x, e.y)) return
+        bx = W / 2f; by = H - dp(120f); tx = e.x; ty = e.y; flying = true; flyT = 0f; msg = ""; Snd.swoosh(); startAnim()
+    }
+}
+
+// ---------- التنس ----------
+class TennisG(a: MainActivity) : Screen(a) {
+    override val title = "التنس"; override val titleKey = "t_tennis"; override val holdHome = true
+    var t = 0f; var got = 0; var miss = 0; var bx = 0.5f; var dir = 1f; var flash = 0f
+    init { startAnim() }
+    fun speed() = 0.35f + Lv.t("tennis") * 0.55f + Lv.band() * 0.08f
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFF4CAF50.toInt(), 0xFF2E7D32.toInt())
+        val court = RectF(dp(18f), topH + dp(60f), W - dp(18f), H - dp(70f))
+        box(c, court, 0xFF43A047.toInt())
+        sp.color = K.WHITE; sp.strokeWidth = dp(4f); c.drawRect(court, sp); c.drawLine(court.left, court.centerY(), court.right, court.centerY(), sp)
+        // منطقة الضرب الذهبية
+        val zx = court.left + court.width() * 0.38f; val zw = court.width() * 0.24f
+        p.color = if (flash > 0f) 0xAAFFD93D.toInt() else 0x55FFD93D; c.drawRect(zx, court.top, zx + zw, court.bottom, p)
+        emoji(c, "🎾", court.left + bx * court.width(), court.centerY() + sin(t * 6f) * dp(16f), dp(52f))
+        emoji(c, "🏸", W / 2f, H - dp(44f), dp(52f))
+        label(c, G.t("دوسي لما الكورة تبقى في الدهبي", "دوس لما الكورة تبقى في الدهبي"), W / 2f, topH + dp(26f), dp(18f), K.WHITE)
+        label(c, "🎾 " + arNum(got) + "/8", W / 2f, court.bottom + dp(26f), dp(19f), K.WHITE)
+        levelPips(c, Lv.max(), Lv.get("tennis"))
+    }
+    override fun step(dt: Float): Boolean {
+        t += dt; bx += dir * speed() * dt
+        if (bx > 0.96f) { bx = 0.96f; dir = -1f }; if (bx < 0.04f) { bx = 0.04f; dir = 1f }
+        if (flash > 0f) flash -= dt
+        return a.cur === this
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN) return
+        if (bx in 0.38f..0.62f) {
+            got++; miss = 0; flash = 0.35f; Snd.pop(); Snd.ding(); dir = -dir
+            if (got >= 8) { got = 0; Lv.up("tennis"); later(400) { a.fx.celebrate() } }
+        } else { miss++; Snd.boop() }
+        invalidate()
+    }
+}
+
+// ---------- سباق السباحة ----------
+class SwimG(a: MainActivity) : Screen(a) {
+    override val title = "سباق السباحة"; override val titleKey = "t_swim"; override val holdHome = true
+    var prog = 0f; var rival = 0f; var side = 0; var t = 0f; var done = false
+    init { startAnim() }
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFF4FC3F7.toInt(), 0xFF0288D1.toInt())
+        val laneH = (H - topH) * 0.24f; val y1 = topH + (H - topH) * 0.24f; val y2 = topH + (H - topH) * 0.56f
+        for (y in floatArrayOf(y1, y2)) {
+            p.color = 0x33FFFFFF; c.drawRect(dp(10f), y - laneH / 2f, W - dp(10f), y + laneH / 2f, p)
+            sp.color = K.WHITE; sp.strokeWidth = dp(3f); c.drawLine(dp(10f), y - laneH / 2f, W - dp(10f), y - laneH / 2f, sp); c.drawLine(dp(10f), y + laneH / 2f, W - dp(10f), y + laneH / 2f, sp)
+        }
+        // خط النهاية
+        for (i in 0 until 8) { p.color = if (i % 2 == 0) K.INK else K.WHITE; c.drawRect(W - dp(30f), y1 - laneH / 2f + i * laneH / 8f, W - dp(18f), y1 - laneH / 2f + (i + 1) * laneH / 8f, p) }
+        val x1 = dp(40f) + prog * (W - dp(90f)); val x2 = dp(40f) + rival * (W - dp(90f))
+        emoji(c, "🏊", x1, y1 + sin(t * 8f) * dp(5f), dp(54f))
+        emoji(c, "🐬", x2, y2 + sin(t * 7f + 2f) * dp(5f), dp(54f))
+        label(c, G.t("دوسي يمين وشمال بسرعة", "دوس يمين وشمال بسرعة"), W / 2f, topH + dp(26f), dp(19f), K.WHITE)
+        // زرارين كبار
+        val bw = W * 0.42f; val bh = dp(74f); val by = H - bh - dp(18f)
+        box(c, RectF(W - dp(14f) - bw, by, W - dp(14f), by + bh), if (side == 0) K.GOLD else K.WHITE, side == 0)
+        label(c, "👉", W - dp(14f) - bw / 2f, by + bh / 2f, dp(36f), K.PURPLE_D)
+        box(c, RectF(dp(14f), by, dp(14f) + bw, by + bh), if (side == 1) K.GOLD else K.WHITE, side == 1)
+        label(c, "👈", dp(14f) + bw / 2f, by + bh / 2f, dp(36f), K.PURPLE_D)
+        levelPips(c, Lv.max(), Lv.get("swim"))
+    }
+    override fun step(dt: Float): Boolean {
+        t += dt
+        if (!done) {
+            rival += dt * (0.028f + Lv.t("swim") * 0.03f + Lv.band() * 0.006f)
+            prog = max(0f, prog - dt * 0.004f)
+            if (rival >= 1f) { done = true; later(600) { a.fx.celebrate(G.t("الدولفين وصل الأول، حاولي تاني", "الدولفين وصل الأول، حاول تاني"), false, false) }; later(2600) { prog = 0f; rival = 0f; done = false } }
+        }
+        return a.cur === this
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || done) return
+        val s = if (e.x > W / 2f) 0 else 1
+        if (s == side) {
+            side = 1 - side; prog = min(1f, prog + 0.035f); Snd.pop()
+            if (prog >= 1f) { done = true; Lv.up("swim"); later(400) { a.fx.celebrate() }; later(2800) { prog = 0f; rival = 0f; done = false } }
+        } else Snd.tap(400.0)
+        invalidate()
+    }
+}
+
+// ---------- الرماية ----------
+class ArcheryG(a: MainActivity) : Screen(a) {
+    override val title = "الرماية"; override val titleKey = "t_archery"; override val holdHome = true
+    var t = 0f; var got = 0; var shots = 0; var ax = 0f; var ay = 0f; var flying = false; var flyT = 0f; var tx = 0f; var ty = 0f; var msg = ""
+    init { startAnim() }
+    fun targetX() = W / 2f + sin(t * (0.6f + Lv.t("archery") * 1.2f)) * W * (0.06f + Lv.t("archery") * 0.2f)
+    fun targetY() = topH + (H - topH) * 0.34f
+    fun targetR() = min(W * 0.3f, (H - topH) * 0.2f) * (1f - Lv.t("archery") * 0.25f)
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFEAFBE0.toInt(), 0xFFBFE3FF.toInt()); sparkleBg(c, 51L)
+        val cx = targetX(); val cy = targetY(); val r = targetR()
+        val cols = intArrayOf(K.WHITE, K.INK, 0xFF3D8BFF.toInt(), 0xFFFF3B5C.toInt(), K.GOLD)
+        for (i in cols.indices) { p.color = cols[i]; c.drawCircle(cx, cy, r * (1f - i * 0.19f), p) }
+        if (flying) {
+            val x = W / 2f + (tx - W / 2f) * flyT; val y = (H - dp(110f)) + (ty - (H - dp(110f))) * flyT
+            sp.color = 0xFF8D6E63.toInt(); sp.strokeWidth = dp(4f); c.drawLine(x, y + dp(26f), x, y, sp)
+            p.color = 0xFFFF3B5C.toInt(); c.drawCircle(x, y, dp(6f), p)
+        }
+        emoji(c, "🏹", W / 2f, H - dp(70f), dp(64f))
+        label(c, G.t("دوسي على الهدف عشان تصيبي", "دوس على الهدف عشان تصيب"), W / 2f, topH + dp(24f), dp(18f), K.PURPLE_D)
+        label(c, "🎯 " + arNum(got) + "/" + arNum(shots), W / 2f, H - dp(24f), dp(19f), K.PURPLE_D)
+        if (msg.isNotEmpty()) label(c, msg, W / 2f, cy + r + dp(34f), dp(23f), K.PURPLE_D)
+        levelPips(c, Lv.max(), Lv.get("archery"))
+    }
+    override fun step(dt: Float): Boolean {
+        t += dt
+        if (flying) {
+            flyT = min(1f, flyT + dt * 2.6f)
+            if (flyT >= 1f) {
+                flying = false; shots++
+                val d = hypot(tx - targetX(), ty - targetY()); val r = targetR()
+                if (d < r * 0.24f) { msg = "في النص! 🎯"; got += 2; Snd.chime() }
+                else if (d < r) { msg = "صبتها! 🏹"; got++; Snd.ding() }
+                else { msg = G.t("قريبة، حاولي تاني", "قريبة، حاول تاني"); Snd.boop() }
+                if (shots >= 5) { if (got >= 4) { Lv.up("archery"); later(600) { a.fx.celebrate() } }; shots = 0; got = 0 }
+                later(1500) { msg = ""; invalidate() }
+            }
+        }
+        return a.cur === this
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || flying) return
+        tx = e.x; ty = e.y; flying = true; flyT = 0f; msg = ""; Snd.swoosh(); startAnim()
+    }
+}
+
+// ---------- نط الحبل ----------
+class RopeG(a: MainActivity) : Screen(a) {
+    override val title = "نط الحبل"; override val titleKey = "t_rope"; override val holdHome = true
+    var t = 0f; var got = 0; var jump = 0f; var flash = 0f
+    init { startAnim() }
+    fun period() = 1.5f - Lv.t("rope") * 0.55f - Lv.band() * 0.12f
+    override fun paint(c: Canvas) {
+        drawBg(c, 0xFFFFF6D6.toInt(), 0xFFE3F2FD.toInt()); sparkleBg(c, 52L)
+        val cx = W / 2f; val ground = H - dp(120f); val ph = (t % period()) / period()
+        val ropeY = ground - sin(ph * PI.toFloat()) * (H - topH) * 0.42f
+        sp.color = 0xFFFF3B5C.toInt(); sp.strokeWidth = dp(5f)
+        val path = Path(); path.moveTo(cx - W * 0.34f, ground - dp(60f)); path.quadTo(cx, ropeY - dp(70f), cx + W * 0.34f, ground - dp(60f)); c.drawPath(path, sp)
+        sp.color = 0x88FFFFFF.toInt(); sp.strokeWidth = dp(3f); c.drawLine(dp(10f), ground + dp(36f), W - dp(10f), ground + dp(36f), sp)
+        val jy = ground - sin(jump * PI.toFloat()) * dp(74f)
+        emoji(c, if (G.girl) "👧" else "👦", cx, jy, dp(86f))
+        if (flash > 0f) label(c, "⭐", cx + dp(70f), jy - dp(60f), dp(36f), K.GOLD)
+        label(c, G.t("دوسي لما الحبل يقرب من الأرض", "دوس لما الحبل يقرب من الأرض"), W / 2f, topH + dp(26f), dp(18f), K.PURPLE_D)
+        label(c, "🪢 " + arNum(got) + "/10", W / 2f, H - dp(36f), dp(20f), K.PURPLE_D)
+        levelPips(c, Lv.max(), Lv.get("rope"))
+    }
+    override fun step(dt: Float): Boolean {
+        t += dt; if (jump > 0f) jump = min(1f, jump + dt * 2.4f); if (jump >= 1f) jump = 0f
+        if (flash > 0f) flash -= dt
+        return a.cur === this
+    }
+    override fun touch(e: MotionEvent) {
+        if (e.actionMasked != MotionEvent.ACTION_DOWN || jump > 0f) return
+        val ph = (t % period()) / period()
+        jump = 0.01f
+        if (ph < 0.16f || ph > 0.84f) {
+            got++; flash = 0.5f; Snd.pop(); Snd.ding()
+            if (got >= 10) { got = 0; Lv.up("rope"); later(500) { a.fx.celebrate() } }
+        } else Snd.boop()
+        invalidate()
+    }
+}
+
 class StarsScreen(a: MainActivity) : Screen(a) {
     override val title = "نجومي"
     override val titleKey = "t_stars"
@@ -9174,7 +9683,7 @@ class MazeG(a: MainActivity) : Screen(a) {
     val trail = ArrayList<IntArray>()
     var made = false
     fun gen() {
-        val sizes = arrayOf(intArrayOf(4, 5), intArrayOf(5, 6), intArrayOf(5, 7), intArrayOf(6, 8), intArrayOf(7, 9))
+        val sizes = arrayOf(intArrayOf(4, 5), intArrayOf(5, 6), intArrayOf(5, 7), intArrayOf(6, 8), intArrayOf(7, 9), intArrayOf(8, 10), intArrayOf(9, 11))   // v47
         val sz = sizes[min(lvl, sizes.size - 1)]; cols = sz[0]; rowsN = sz[1]
         openR = Array(cols) { BooleanArray(rowsN) }; openD = Array(cols) { BooleanArray(rowsN) }
         val seen = Array(cols) { BooleanArray(rowsN) }; val st = ArrayList<IntArray>(); st.add(intArrayOf(0, 0)); seen[0][0] = true
@@ -9863,7 +10372,7 @@ class NumGap(a: MainActivity) : Quiz(a) {
 // ====================== v22: ألعاب تعليمية جديدة (دفعة أولى) ======================
 // رسّام حيوانات بسيط بيتشارك بين الألعاب
 object Zoo {
-    val NAMES = arrayOf("cat", "dog", "rabbit", "duck", "cow", "sheep")
+    val NAMES = arrayOf("cat", "dog", "rabbit", "duck", "cow", "sheep", "monkey", "horse", "donkey", "rooster", "bear", "mouse", "squirrel", "turtle", "panda", "frog", "bee")   // v47: حيوانات أكتر في أكّل الحيوان
     /** v29: الحيوان بالصورة الحقيقية (كارت مدوّر بإطار أبيض) — الرسمة القديمة بس لو الصورة مش موجودة */
     fun draw(c: Canvas, kind: Int, cx: Float, cy: Float, s: Float, p: Paint) = drawPh(c, NAMES[kind.coerceIn(0, NAMES.size - 1)], cx, cy, s, p) || run { drawShape(c, kind, cx, cy, s, p); true }
     fun drawPh(c: Canvas, name: String, cx: Float, cy: Float, s: Float, p: Paint): Boolean {
@@ -10357,18 +10866,25 @@ class FeedG(a: MainActivity) : Screen(a) {
     override val title = G.t("أكّلي الحيوان", "أكّل الحيوان")
     override val titleKey = "t_feed"
     // v29: الأكل صور حقيقية: سمكة، عضمة، جزرة، درة، برسيم (التفاحة اتشالت: كانت دايماً غلط وهي أكل حقيقي للأرنب والبقرة)
-    val FOOD = arrayOf("fish", "bone", "carrot", "corn", "clover")
-    // قطة=سمكة، كلب=عضمة، أرنب=جزرة، بطة=درة، بقرة=برسيم، خروف=برسيم
-    val WANTS = intArrayOf(0, 1, 2, 3, 4, 4)
-    // الاختيارات الغلط لكل حيوان (من غير حاجة بياكلها فعلاً في الحقيقة)
-    val WRONG = arrayOf(intArrayOf(1, 2, 4), intArrayOf(2, 3, 4), intArrayOf(0, 1, 3), intArrayOf(0, 1, 2), intArrayOf(0, 1, 2), intArrayOf(0, 1, 2))
+    // v47: أكل أكتر — صور حقيقية موجودة (موز/تفاح/ورد) والباقي إيموجي واضح لحد ما يتصوّر
+    val FOOD = arrayOf("fish", "bone", "carrot", "corn", "clover", "banana", "apple", "honey", "cheese", "nuts", "lettuce", "bamboo", "fly", "flower", "strawberry")
+    val FOOD_EMOJI = arrayOf("", "", "", "", "", "", "", "🍯", "🧀", "🌰", "🥬", "🎋", "🪰", "", "")
+    val ANIMAL_EMOJI = arrayOf("", "", "", "", "", "", "", "", "", "", "🐻", "🐭", "🐿️", "🐢", "🐼", "🐸", "🐝")
+    // قطة=سمكة كلب=عضمة أرنب=جزرة بطة=درة بقرة/خروف/حمار=برسيم قرد=موز حصان=تفاح ديك=درة
+    // دب=عسل فار=جبنة سنجاب=مكسرات سلحفاة=خس باندا=بامبو ضفدع=دبانة نحلة=ورد
+    val WANTS = intArrayOf(0, 1, 2, 3, 4, 4, 5, 6, 4, 3, 7, 8, 9, 10, 11, 12, 13)
+    // كل اللي الحيوان بياكله فعلاً — الاختيارات الغلط بتتاخد من برّه القايمة دي بس
+    val EATS = arrayOf(
+        intArrayOf(0), intArrayOf(1), intArrayOf(2, 4, 6, 10), intArrayOf(3, 10), intArrayOf(3, 4, 6), intArrayOf(4),
+        intArrayOf(5, 6, 14), intArrayOf(2, 4, 6), intArrayOf(2, 4, 6), intArrayOf(3), intArrayOf(0, 6, 7, 14),
+        intArrayOf(3, 8, 9), intArrayOf(6, 9, 14), intArrayOf(2, 10, 14), intArrayOf(11), intArrayOf(12), intArrayOf(13))
     var kind = 0; var dragI = -1; var ox = 0f; var oy = 0f; var fx = 0f; var fy = 0f; var moved = false
-    var won = false; val foodR = ArrayList<RectF>(); val mouthR = RectF(); val shake = FloatArray(3)
+    var won = false; val foodR = ArrayList<RectF>(); val mouthR = RectF(); val shake = FloatArray(4)
     var fly = -1; var flyT = 0f; var sx0 = 0f; var sy0 = 0f
-    var order = IntArray(3)   // v35: لازم يتعرّف قبل init — كان بيتصفّر بعد next() فأول جولة كانت 3 سمكات
+    var order = IntArray(3); var lastKind = -1   // v35: لازم يتعرّف قبل init — كان بيتصفّر بعد next() فأول جولة كانت 3 سمكات
     init { next() }
     fun next() {
-        kind = rndi(Zoo.NAMES.size)
+        kind = rndi(Zoo.NAMES.size); if (kind == lastKind) kind = (kind + 1) % Zoo.NAMES.size; lastKind = kind   // v47: مش نفس الحيوان مرتين
         dragI = -1; fly = -1; won = false
         roll()
         layout(); invalidate()
@@ -10381,7 +10897,7 @@ class FeedG(a: MainActivity) : Screen(a) {
         val s = min(W * 0.5f, h * 0.46f)
         mouthR.set(W / 2f - s / 2f, top + h * 0.04f, W / 2f + s / 2f, top + h * 0.04f + s)
         foodR.clear()
-        val n = 3; val g = dp(12f)
+        val n = order.size; val g = dp(12f)   // v47: اختيارات أكتر في المستويات الأعلى
         val cw = min((W - g * (n + 1)) / n, h * 0.26f)
         val y = H - dp(18f) - cw
         for (i in 0 until n) {
@@ -10391,19 +10907,22 @@ class FeedG(a: MainActivity) : Screen(a) {
     }
     fun roll() {
         val want = WANTS[kind]
-        val others = WRONG[kind].toList().shuffled(RND).take(2)
+        val nOpt = if (Lv.band() == 0) 3 else 4   // v47
+        val others = FOOD.indices.filter { !EATS[kind].contains(it) }.shuffled(RND).take(nOpt - 1)
         val pick = (listOf(want) + others).shuffled(RND)
-        order = IntArray(3) { pick[it] }
+        order = IntArray(nOpt) { pick[it] }
     }
     fun food(c: Canvas, i: Int, cx: Float, cy: Float, s: Float) {
         val b = Img.photo(FOOD[i])
         val h = s / 2f; val r = RectF(cx - h, cy - h, cx + h, cy + h)
         p.style = Paint.Style.FILL; p.color = K.WHITE; c.drawRoundRect(r, s * 0.18f, s * 0.18f, p)
         if (b != null) { val m = s * 0.04f; Img.drawCover(c, b, RectF(r.left + m, r.top + m, r.right - m, r.bottom - m), s * 0.15f, p) }
+        else if (FOOD_EMOJI[i].isNotEmpty()) emoji(c, FOOD_EMOJI[i], cx, cy, s * 0.72f)   // v47
     }
     override fun paint(c: Canvas) {
         drawBg(c, 0xFFFFF7E8.toInt(), 0xFFE9DDFF.toInt()); sparkleBg(c, 103L)
-        Zoo.draw(c, kind, mouthR.centerX(), mouthR.centerY(), mouthR.width(), p)
+        if (ANIMAL_EMOJI[kind].isNotEmpty() && Img.photo(Zoo.NAMES[kind]) == null) emoji(c, ANIMAL_EMOJI[kind], mouthR.centerX(), mouthR.centerY(), mouthR.width() * 0.8f)   // v47
+        else Zoo.draw(c, kind, mouthR.centerX(), mouthR.centerY(), mouthR.width(), p)
         if (won) label(c, "😋", mouthR.right - mouthR.width() * 0.1f, mouthR.top + mouthR.width() * 0.1f, mouthR.width() * 0.2f, K.WHITE)
         for (i in foodR.indices) {
             val r = foodR[i]
@@ -10428,7 +10947,7 @@ class FeedG(a: MainActivity) : Screen(a) {
     }
     /** الأكل وصل للحيوان (بالسحب أو بالدوسة) */
     fun give(i: Int) {
-        if (order[i] == WANTS[kind]) { won = true; Snd.ding(); vlater(350) { Snd.say("o_" + Zoo.NAMES[kind]) }; Lv.up("feed"); later(700) { a.fx.celebrate(null, true, false) }; later(2000) { next() } }
+        if (order[i] == WANTS[kind]) { won = true; Snd.ding(); vlater(350) { if (Snd.has("o_" + Zoo.NAMES[kind])) Snd.say("o_" + Zoo.NAMES[kind]) }; Lv.up("feed"); later(700) { a.fx.celebrate(null, true, false) }; later(2000) { next() } }
         else { shake[i] = 1f; Snd.boop(); if (Snd.has("fd_no") || Tts.ready()) vlater(250) { Snd.say("fd_no") }; startAnim() }   // v30: التسجيل fd_no بيشتغل حتى من غير صوت الموبايل
         invalidate()
     }
@@ -11576,6 +12095,16 @@ object NgIco {
             "t_quizshow" -> { q.rr(10f, 18f, 90f, 82f, 14f, col); q.tx("?", 50f, 50f, 50f, ink); q.star(80f, 22f, 12f, ac) }
             "t_detective" -> { q.ci(42f, 42f, 26f, col); q.ci(42f, 42f, 17f, ink); q.ci(42f, 42f, 13f, ac); q.ln(60f, 60f, 86f, 86f, 10f, col) }
             "t_daily" -> { q.rr(14f, 20f, 86f, 88f, 10f, col); q.rr(14f, 20f, 86f, 38f, 10f, ac); q.tx("5", 50f, 62f, 34f, ink); q.ln(32f, 12f, 32f, 26f, 6f, ink); q.ln(68f, 12f, 68f, 26f, 6f, ink) }
+            "t_basket" -> { q.ci(50f, 52f, 34f, ac); q.ln(16f, 52f, 84f, 52f, 5f, ink); q.ln(50f, 18f, 50f, 86f, 5f, ink); q.ar(18f, 22f, 48f, 82f, -60f, 120f, 5f, ink); q.ar(52f, 22f, 82f, 82f, 120f, 120f, 5f, ink) }
+            "t_pizza" -> { q.ci(50f, 52f, 36f, ac); q.ci(50f, 52f, 29f, col); q.ci(38f, 40f, 6f, ink); q.ci(62f, 44f, 6f, ink); q.ci(48f, 64f, 6f, ink) }
+            "t_train" -> { q.rr(8f, 38f, 58f, 72f, 8f, col); q.rr(60f, 48f, 92f, 72f, 8f, ac); q.ci(24f, 80f, 8f, ink); q.ci(48f, 80f, 8f, ink); q.ci(78f, 80f, 8f, ink); q.star(33f, 55f, 11f, col) }
+            "t_bubblenum" -> { q.ci(34f, 36f, 22f, col); q.ci(68f, 62f, 26f, ac); q.tx("1", 34f, 37f, 30f, ink); q.tx("2", 68f, 63f, 34f, ink) }
+            "t_butterfly" -> { q.el(14f, 22f, 48f, 52f, col); q.el(52f, 22f, 86f, 52f, col); q.el(18f, 52f, 48f, 80f, ac); q.el(52f, 52f, 82f, 80f, ac); q.rr(46f, 28f, 54f, 78f, 4f, ink) }
+            "t_penalty" -> { q.rr(10f, 18f, 90f, 72f, 6f, col); q.ci(50f, 82f, 13f, ac); q.ci(50f, 82f, 5f, ink) }
+            "t_tennis" -> { q.ci(38f, 42f, 26f, col); q.ar(16f, 20f, 60f, 64f, -50f, 100f, 5f, ink); q.ln(56f, 62f, 84f, 90f, 9f, ac); q.ci(76f, 26f, 11f, ac) }
+            "t_swim" -> { q.ar(8f, 44f, 40f, 72f, 0f, 180f, 7f, col); q.ar(36f, 44f, 68f, 72f, 0f, 180f, 7f, ac); q.ar(64f, 44f, 96f, 72f, 0f, 180f, 7f, col); q.ci(50f, 30f, 12f, ac) }
+            "t_archery" -> { q.ci(46f, 50f, 34f, col); q.ci(46f, 50f, 23f, ac); q.ci(46f, 50f, 12f, ink); q.ln(88f, 12f, 50f, 50f, 6f, ink) }
+            "t_rope" -> { q.ar(12f, 14f, 88f, 86f, 180f, 180f, 7f, col); q.rr(6f, 78f, 20f, 92f, 5f, ac); q.rr(80f, 78f, 94f, 92f, 5f, ac); q.ci(50f, 62f, 11f, ac) }
             "t_avatar" -> { q.ci(50f, 40f, 22f, col); q.rr(22f, 66f, 78f, 92f, 14f, ac); q.ci(42f, 40f, 3.5f, ink); q.ci(58f, 40f, 3.5f, ink); q.ar(40f, 42f, 60f, 54f, 20f, 160f, 3f, ink) }
             else -> q.ci(50f, 50f, 26f, col)
         }
