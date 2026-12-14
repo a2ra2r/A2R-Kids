@@ -34,6 +34,7 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import java.io.File
 import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -8103,7 +8104,8 @@ class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a)
         val nu = KUpd.found; val nn = KUpd.net; val dp0 = KUpd.dlPct
         val ust = KUpd.st   // v40: حالة التحديث + شريط التقدم
         if (ust == KUpd.ST_DL || dp0 >= 0) label(c, KUpd.statusText(false), updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 11f), 0xFF2E9E44.toInt())
-        else if (ust == KUpd.ST_READY) label(c, "التحديث جاهز ✓", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
+        else if (ust == KUpd.ST_READY) label(c, "جاهز — تثبيت ✓", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
+        else if (ust == KUpd.ST_PART) label(c, KUpd.statusText(false), updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 12f), 0xFFE0702E.toInt())
         else if (ust == KUpd.ST_FAIL) label(c, "التحديث موصلش ↻", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFFE0702E.toInt())
         else if (nn != null) label(c, "جاهزة: 1.0." + nn.vc + " ✨", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
         else if (nu != null && nu.sigOk != false) label(c, "جاهزة: " + nu.vn + " ✨", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
@@ -8122,7 +8124,7 @@ class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a)
             tp.typeface = tf; tp.letterSpacing = ls
             label(c, "بابا أحمد عمل اللعبة دي عشانك", creditR.centerX(), creditR.top + dp(44f), dp(14f), if (darkNow) 0xFFE9E1FF.toInt() else ui(0xFF8A6FB0.toInt()))
         }
-        if (KUpd.st == KUpd.ST_DL && !(hold >= 0f && holdUpd)) {   // v40: شريط تقدم التنزيل تحت الزرار (بيملا من اليمين)
+        if ((KUpd.st == KUpd.ST_DL || KUpd.st == KUpd.ST_PART) && !(hold >= 0f && holdUpd)) {   // v40: شريط تقدم التنزيل تحت الزرار (بيملا من اليمين)
             val bl = updR.left + dp(12f); val br = updR.right - dp(12f); val bt = updR.bottom - dp(9f); val bb = updR.bottom - dp(3f)
             p.style = Paint.Style.FILL; p.color = 0xFFEDE7F6.toInt(); c.drawRoundRect(RectF(bl, bt, br, bb), dp(3f), dp(3f), p)
             p.color = 0xFF2E9E44.toInt(); val f = KUpd.frac()
@@ -8370,7 +8372,7 @@ object KUpd {
     @Volatile var net: Net? = null
     @Volatile var dlPct = -1
     // v40: حالة التحديث لشريط التقدم — التنزيل في الخلفية واللعبة شغالة عادي. الشريط بيظهر في البيوت وقوايم البيوت والإعدادات بس (مش جوه الألعاب)
-    const val ST_IDLE = 0; const val ST_DL = 2; const val ST_READY = 3; const val ST_FAIL = 4
+    const val ST_IDLE = 0; const val ST_DL = 2; const val ST_READY = 3; const val ST_FAIL = 4; const val ST_PART = 5   // updresume: نزل جزء وبيستنى الاستكمال
     @Volatile var st = ST_IDLE
     @Volatile var dlGot = 0L
     @Volatile var dlTotal = 0L
@@ -8383,12 +8385,13 @@ object KUpd {
         lastPaint = now
         a.runOnUiThread { val s = a.cur; if (s is Home || s is SettingsScreen) s.invalidate() }
     }
-    fun pillOn(): Boolean = st == ST_DL || st == ST_READY || st == ST_FAIL
+    fun pillOn(): Boolean = st == ST_DL || st == ST_READY || st == ST_FAIL || st == ST_PART
     /** نسبة التنزيل 0..1، أو -1 لو حجم الملف مش معروف */
     fun frac(): Float = if (dlTotal > 0) (dlGot.toFloat() / dlTotal).coerceIn(0f, 1f) else -1f
     fun statusText(short: Boolean): String = when (st) {
         ST_DL -> (if (short) "تحديث " else "بينزّل التحديث ") + (if (dlTotal > 0) arNum(((dlGot * 100) / dlTotal).toInt().coerceIn(0, 100)) + "%" else String.format(Locale.US, "%.1f", dlGot / 1048576.0) + " ميجا")
-        ST_READY -> if (short) "التحديث جاهز ✓" else "التحديث جاهز ✓ — دوس للتسطيب"
+        ST_READY -> if (short) "تثبيت ✓" else "التحديث جاهز ✓ — دوس للتثبيت"
+        ST_PART -> "استكمال التحميل " + (if (dlTotal > 0) arNum(((dlGot * 100) / dlTotal).toInt().coerceIn(0, 100)) + "%" else String.format(Locale.US, "%.1f", dlGot / 1048576.0) + " ميجا")
         ST_FAIL -> if (short) "موصلش ↻" else "التحديث موصلش ↻"
         else -> ""
     }
@@ -8401,9 +8404,153 @@ object KUpd {
                 Snd.click()
                 if (r.sigOk == false) ask(a, r) else if (!showing) { showing = true; ask(a, r) }
             }
-            ST_FAIL -> { val n = lastNet; if (n != null && !busy) download(a, n) else if (!busy) { st = ST_IDLE; repaint(a, true); auto(a, true) } }
+            ST_PART, ST_FAIL -> { val n = lastNet; if (n != null && !busy) download(a, n) else if (!busy) { st = ST_IDLE; repaint(a, true); auto(a, true) } }
             ST_DL -> { Snd.pop(); a.fx.celebrate(statusText(false), false, false) }
         }
+    }
+
+
+    // ---------------- updresume: التنزيل بيتحفظ في «التنزيلات» وبيكمل بعد القفل ----------------
+    // الملف: Download/A2R-Kids-1.0.<vc>.apk.part وهو بينزل، وبعد ما يخلص ويتفحص بيبقى .apk.
+    // الحالة (النسخة/الرابط/الحجم/اللي نزل/مكان الملف) بتتحفظ في prefs بـ commit علشان تفضل لو التطبيق اتقفل فجأة،
+    // وحجم الملف نفسه هو الحقيقة عند الرجوع. أندرويد 10+: MediaStore Downloads (من غير صلاحية، والملف باين في التنزيلات).
+    // أندرويد 9 وأقدم: ملف عادي في التنزيلات (صلاحية التخزين اللي موجودة أصلًا في المانيفست).
+    class Saved(val vc: Long, val url: String, var total: Long, var got: Long, var uri: String, var path: String, var name: String, var etag: String, var done: Boolean)
+    @Volatile var saved: Saved? = null
+    @Volatile var pendDl: Net? = null   // مستني صلاحية التخزين (أندرويد 6-9) علشان يكتب في التنزيلات
+    fun finalName(vc: Long) = "A2R-Kids-1.0." + vc + ".apk"
+    fun partName(vc: Long) = finalName(vc) + ".part"
+    fun pctOf(got: Long, total: Long): Int = if (total > 0) ((got * 100) / total).toInt().coerceIn(0, 100) else 0
+    fun canWrite(a: MainActivity): Boolean = Build.VERSION.SDK_INT >= 29 || Build.VERSION.SDK_INT < 23 ||
+        a.checkCallingOrSelfPermission("android.permission.WRITE_EXTERNAL_STORAGE") == PackageManager.PERMISSION_GRANTED
+    fun saveState(a: MainActivity, sv: Saved?) {
+        saved = sv
+        val e = a.prefs.edit()
+        if (sv == null) { for (k in arrayOf("upd_vc", "upd_url", "upd_total", "upd_got", "upd_uri", "upd_path", "upd_name", "upd_etag", "upd_done")) e.remove(k) }
+        else e.putLong("upd_vc", sv.vc).putString("upd_url", sv.url).putLong("upd_total", sv.total).putLong("upd_got", sv.got)
+            .putString("upd_uri", sv.uri).putString("upd_path", sv.path).putString("upd_name", sv.name)
+            .putString("upd_etag", sv.etag).putBoolean("upd_done", sv.done)
+        e.commit()
+    }
+    fun loadState(a: MainActivity): Saved? {
+        saved?.let { return it }
+        val vc = a.prefs.getLong("upd_vc", 0L); if (vc <= 0) return null
+        val sv = Saved(vc, a.prefs.getString("upd_url", "") ?: "", a.prefs.getLong("upd_total", 0L), a.prefs.getLong("upd_got", 0L),
+            a.prefs.getString("upd_uri", "") ?: "", a.prefs.getString("upd_path", "") ?: "",
+            a.prefs.getString("upd_name", "") ?: partName(vc), a.prefs.getString("upd_etag", "") ?: "", a.prefs.getBoolean("upd_done", false))
+        saved = sv; return sv
+    }
+    /** حجم الملف الحقيقي، أو -1 لو مش موجود/مش قادرين نوصل له */
+    fun targetSize(a: MainActivity, sv: Saved): Long = try {
+        when {
+            sv.uri.isNotEmpty() -> a.contentResolver.openFileDescriptor(android.net.Uri.parse(sv.uri), "r")?.use { it.statSize } ?: -1L
+            sv.path.isNotEmpty() -> { val f = File(sv.path); if (f.isFile) f.length() else -1L }
+            else -> -1L
+        }
+    } catch (_: Throwable) { -1L }
+    fun deleteSaved(a: MainActivity) {
+        val sv = loadState(a) ?: return
+        try { if (sv.uri.isNotEmpty()) a.contentResolver.delete(android.net.Uri.parse(sv.uri), null, null) } catch (_: Throwable) { }
+        try { if (sv.path.isNotEmpty()) File(sv.path).delete() } catch (_: Throwable) { }
+        saveState(a, null)
+    }
+    /** بيعمل ملف .part فاضي في التنزيلات وبيحفظ مكانه قبل ما ينزّل أول بايت */
+    fun createTarget(a: MainActivity, sv: Saved): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= 29) {
+                val v = ContentValues().apply {
+                    put(MediaStore.MediaColumns.DISPLAY_NAME, sv.name)
+                    put(MediaStore.MediaColumns.MIME_TYPE, "application/octet-stream")
+                    put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)   // باين في التنزيلات من أول لحظة
+                }
+                val u = a.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v) ?: return false
+                sv.uri = u.toString(); sv.path = ""
+                try { a.contentResolver.query(u, arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { q -> if (q.moveToFirst()) sv.name = q.getString(0) ?: sv.name } } catch (_: Throwable) { }
+            } else {
+                val d = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS); d.mkdirs()
+                var f = File(d, sv.name); var k = 1
+                while (f.exists() && k < 100) { f = File(d, partName(sv.vc).removeSuffix(".apk.part") + " (" + k + ").apk.part"); k++ }
+                if (!f.createNewFile() && !f.isFile) return false
+                sv.path = f.absolutePath; sv.uri = ""; sv.name = f.name
+            }
+            saveState(a, sv); true
+        } catch (t: Throwable) { Diag.err("kupd create", t); false }
+    }
+    /** بيفتح الملف للكتابة من مكان معين (استكمال) — أي زيادة عن المكان ده بتتشال */
+    fun openAppend(a: MainActivity, sv: Saved, off: Long): java.io.OutputStream {
+        if (sv.uri.isNotEmpty()) {
+            val pfd = a.contentResolver.openFileDescriptor(android.net.Uri.parse(sv.uri), "rw") ?: throw java.io.IOException("no_fd")
+            val fos = FileOutputStream(pfd.fileDescriptor)
+            try { val ch = fos.channel; if (ch.size() > off) ch.truncate(off); ch.position(off) }
+            catch (t: Throwable) { try { fos.close(); pfd.close() } catch (_: Throwable) { }; throw t }
+            return object : java.io.OutputStream() {
+                override fun write(b: Int) { fos.write(b) }
+                override fun write(b: ByteArray, o: Int, l: Int) { fos.write(b, o, l) }
+                override fun flush() { fos.flush() }
+                override fun close() { try { fos.close() } finally { try { pfd.close() } catch (_: Throwable) { } } }
+            }
+        }
+        val raf = RandomAccessFile(File(sv.path), "rw")
+        try { raf.setLength(off); raf.seek(off) } catch (t: Throwable) { raf.close(); throw t }
+        return object : java.io.OutputStream() {
+            override fun write(b: Int) { raf.write(b) }
+            override fun write(b: ByteArray, o: Int, l: Int) { raf.write(b, o, l) }
+            override fun close() { raf.close() }
+        }
+    }
+    /** بعد ما يخلص: .part بيبقى .apk في التنزيلات */
+    fun finishName(a: MainActivity, sv: Saved) {
+        val want = finalName(sv.vc)
+        try {
+            if (sv.uri.isNotEmpty()) {
+                val v = ContentValues().apply { put(MediaStore.MediaColumns.DISPLAY_NAME, want); put(MediaStore.MediaColumns.MIME_TYPE, MIME); put(MediaStore.MediaColumns.IS_PENDING, 0) }
+                if (a.contentResolver.update(android.net.Uri.parse(sv.uri), v, null, null) > 0) sv.name = want
+                try { a.contentResolver.query(android.net.Uri.parse(sv.uri), arrayOf(MediaStore.MediaColumns.DISPLAY_NAME), null, null, null)?.use { q -> if (q.moveToFirst()) sv.name = q.getString(0) ?: sv.name } } catch (_: Throwable) { }
+            } else if (sv.path.isNotEmpty()) {
+                val f = File(sv.path); var dst = File(f.parentFile, want); var k = 1
+                while (dst.exists() && dst.absolutePath != f.absolutePath && k < 100) { dst = File(f.parentFile, "A2R-Kids-1.0." + sv.vc + " (" + k + ").apk"); k++ }
+                if (f.absolutePath != dst.absolutePath && f.renameTo(dst)) { sv.path = dst.absolutePath; sv.name = dst.name }
+                try { MediaScannerConnection.scanFile(a, arrayOf(sv.path), arrayOf(MIME), null) } catch (_: Throwable) { }
+            }
+        } catch (_: Throwable) { }
+        sv.done = true; saveState(a, sv)
+    }
+    /** نسخة في الكاش علشان فحص الحزمة/التوقيع والتثبيت — الأصل بيفضل في التنزيلات */
+    fun cacheCopy(a: MainActivity, sv: Saved): File? = try {
+        if (sv.path.isNotEmpty()) { val f = File(sv.path); if (f.isFile) f else null }
+        else {
+            val base = (if (Build.VERSION.SDK_INT < 24) a.getExternalFilesDir(null) else null) ?: a.cacheDir
+            val d = File(base, "upd"); d.mkdirs()
+            val out = File(d, finalName(sv.vc))
+            val inp = a.contentResolver.openInputStream(android.net.Uri.parse(sv.uri)) ?: return null
+            inp.use { i -> FileOutputStream(out).use { o -> i.copyTo(o, 1 shl 16) } }
+            out
+        }
+    } catch (t: Throwable) { Diag.err("kupd copy", t); null }
+    /** عند فتح التطبيق: فيه تحديث نازل/ناقص في التنزيلات؟ بيرجّع ST_READY/ST_PART/ST_IDLE (في الخلفية بس) */
+    fun restore(a: MainActivity): Int {
+        val sv = loadState(a) ?: return ST_IDLE
+        if (sv.vc <= myVc(a)) { deleteSaved(a); return ST_IDLE }   // اتسطّب خلاص أو بقى قديم
+        var size = targetSize(a, sv)
+        if (size < 0) {
+            if (Build.VERSION.SDK_INT in 23..28 && !canWrite(a)) {   // الصلاحية اتشالت: النسبة من الحالة المحفوظة، والاستكمال بيطلبها تاني
+                dlGot = sv.got; dlTotal = sv.total; lastNet = Net(sv.vc, "v1.0." + sv.vc, sv.url, sv.total); st = ST_PART; return ST_PART
+            }
+            saveState(a, null); return ST_IDLE   // الملف اتمسح بإيد المستخدم
+        }
+        if (sv.total > 0 && size > sv.total) { deleteSaved(a); return ST_IDLE }
+        sv.got = size; dlGot = size; dlTotal = sv.total
+        lastNet = Net(sv.vc, "v1.0." + sv.vc, sv.url, sv.total)
+        if (sv.done || (sv.total > 0 && size == sv.total)) {
+            if (!sv.done) finishName(a, sv)
+            val f = cacheCopy(a, sv)
+            val r = if (f != null) check(a, f, myVc(a), mySigs(a)) else null
+            if (r != null && r.sigOk != false) { found = r; st = ST_READY; saveState(a, sv); return ST_READY }
+            if (r != null) { found = r; st = ST_IDLE; return ST_IDLE }   // توقيع تاني: الرسالة المعتادة
+            deleteSaved(a); return ST_IDLE
+        }
+        st = ST_PART; saveState(a, sv); return ST_PART
     }
 
     // ---------------- النت (GitHub بس) ----------------
@@ -8505,50 +8652,120 @@ object KUpd {
     fun askNet(a: MainActivity, n: Net) {
         try {
             val mb = if (n.size > 0) " (" + String.format(Locale.US, "%.0f", n.size / 1048576.0) + " ميجا)" else ""
+            val part = st == ST_PART && saved?.vc == n.vc
+            val ready = st == ST_READY && saved?.vc == n.vc
             dlg(a).setTitle("في تحديث لـ A2R Kids ✨")
-                .setMessage("النسخة الجديدة: 1.0." + n.vc + mb + "\nاللي عندك: " + verName(a) + "\n\nالنجوم والمستويات مش هتتمسح.")
-                .setPositiveButton("نزّلها وسطّبها") { _, _ -> showing = false; download(a, n) }
+                .setMessage("النسخة الجديدة: 1.0." + n.vc + mb + "\nاللي عندك: " + verName(a) + "\n\nالنجوم والمستويات مش هتتمسح." +
+                    (if (part) "\nنزل منها " + arNum(pctOf(dlGot, dlTotal)) + "% وموجودة في التنزيلات — هنكمّل من مكان ما وقفنا." else if (ready) "\nالتحديث نازل كامل في التنزيلات." else "\nهيتحفظ في التنزيلات، ولو قفلت التطبيق تقدر تكمّل بعدين."))
+                .setPositiveButton(if (ready) "تثبيت" else if (part) "استكمال التحميل " + arNum(pctOf(dlGot, dlTotal)) + "%" else "نزّلها وسطّبها") { _, _ -> showing = false; download(a, n) }
                 .setNegativeButton("بعدين") { _, _ -> laterVc = n.vc }
                 .setOnDismissListener { showing = false }.create().show()
         } catch (_: Throwable) { }
     }
     fun download(a: MainActivity, n: Net) {
         if (busy) return
-        busy = true; dlPct = 0; Snd.click(); a.fx.celebrate("بننزّل التحديث...", false, false)
-        lastNet = n; dlGot = 0L; dlTotal = n.size; st = ST_DL; repaint(a, true)   // v40
+        // صلاحية الكتابة في التنزيلات (أندرويد 6-9 بس؛ 5 وأقدم مع التثبيت، و10+ MediaStore من غير صلاحية)
+        if (Build.VERSION.SDK_INT in 23..28 && !canWrite(a)) {
+            pendDl = n
+            try { Activity::class.java.getMethod("requestPermissions", Array<String>::class.java, Int::class.javaPrimitiveType)
+                .invoke(a, arrayOf("android.permission.WRITE_EXTERNAL_STORAGE", "android.permission.READ_EXTERNAL_STORAGE"), RC_PERM); return }
+            catch (_: Throwable) { pendDl = null }
+        }
+        busy = true; dlPct = 0; Snd.click()
+        val resuming = saved?.vc == n.vc && (saved?.got ?: 0L) > 0 && saved?.done != true
+        a.fx.celebrate(if (resuming) "بنكمّل تحميل التحديث..." else "بننزّل التحديث...", false, false)
+        lastNet = n; st = ST_DL; repaint(a, true)   // v40
         bg {
-            var f: File? = null; var r: Found? = null
+            var r: Found? = null; var incomplete = false
             try {
-                val base = (if (Build.VERSION.SDK_INT < 24) a.getExternalFilesDir(null) else null) ?: a.cacheDir
-                val d = File(base, "upd"); d.mkdirs(); d.listFiles()?.forEach { it.delete() }
-                val out = File(d, "A2R-Kids-" + n.vc + ".apk"); val tmp = File(d, "dl.part")
-                var url = n.url; var hops = 0; var c = http(url, false)
-                // التحويلات بنمشيها بإيدينا (GitHub بيحوّل على سيرفر الملفات)
-                while (c.responseCode in 301..308 && hops < 6) { url = c.getHeaderField("Location") ?: break; c.disconnect(); if (!url.startsWith("https://")) break; c = http(url, false); hops++ }
-                try {
-                    if (c.responseCode == 200) {
-                        val total = c.contentLength.toLong().let { if (it > 0) it else n.size }; dlTotal = total   // v40
-                        c.inputStream.use { inp -> FileOutputStream(tmp).use { o ->
-                            val buf = ByteArray(1 shl 16); var got = 0L; var last = -1
-                            while (true) { val k = inp.read(buf); if (k < 0) break; o.write(buf, 0, k); got += k; dlGot = got
-                                if (total > 0) { val pc = (got * 100 / total).toInt(); if (pc != last) { last = pc; dlPct = pc } }
-                                repaint(a, false) }   // v40: شريط التقدم (٤ مرات في الثانية بالكتير)
-                        } }
-                        if (tmp.renameTo(out)) f = out
+                // نفس النسخة: نكمّل على نفس الملف. نسخة مختلفة/أحدث: القديم بيتمسح ويتبدّل
+                var sv = loadState(a)
+                if (sv != null && sv.vc == n.vc && sv.done) {
+                    // نازل كامل من قبل: فحص + تثبيت على طول من غير تنزيل
+                    if (restore(a) == ST_READY) r = found
+                    else { sv = loadState(a); if (sv != null && sv.vc != n.vc) { deleteSaved(a); sv = null } }
+                } else if (sv != null && sv.vc != n.vc) { deleteSaved(a); sv = null }
+                if (r == null) {
+                    if (sv == null) {
+                        sv = Saved(n.vc, n.url, n.size, 0L, "", "", partName(n.vc), "", false)
+                        if (!createTarget(a, sv)) throw java.io.IOException("no_downloads")
                     }
-                } finally { try { c.disconnect() } catch (_: Throwable) { } }
-                val ff = f
-                if (ff != null) { r = check(a, ff, myVc(a), mySigs(a)); if (r == null) try { ff.delete() } catch (_: Throwable) { } }
-            } catch (t: Throwable) { Diag.err("kupd dl", t) }
+                    if (n.size > 0) sv.total = n.size
+                    var off = targetSize(a, sv).coerceAtLeast(0L)
+                    if (sv.total > 0 && off > sv.total) off = 0L
+                    dlGot = off; dlTotal = sv.total
+                    var restarted = false
+                    while (true) {
+                        var url = n.url; var hops = 0; var c = http(url, false)
+                        // التحويلات بنمشيها بإيدينا (GitHub بيحوّل على سيرفر الملفات) — وRange بيتحط على كل طلب،
+                        // بنفس http() اللي فيها جذور الشهادات المدمجة لأندرويد 5 (v38)
+                        while (true) {
+                            c.readTimeout = 30000
+                            if (off > 0) { c.setRequestProperty("Range", "bytes=" + off + "-"); if (sv.etag.isNotEmpty()) c.setRequestProperty("If-Range", sv.etag) }
+                            val code = c.responseCode
+                            if (code in 301..308 && hops < 6) {
+                                val loc = c.getHeaderField("Location"); c.disconnect()
+                                if (loc == null || !loc.startsWith("https://")) throw java.io.IOException("redirect")
+                                url = loc; c = http(url, false); hops++; continue
+                            }
+                            break
+                        }
+                        try {
+                            val code = c.responseCode
+                            if (code == 416 && off > 0) {   // اللي عندنا هو الملف كله أو أكتر
+                                if (sv.total > 0 && off == sv.total) { sv.got = off; break }
+                                if (!restarted) { restarted = true; off = 0L; continue }
+                                throw java.io.IOException("http416")
+                            }
+                            if (code != 200 && code != 206) throw java.io.IOException("http" + code)
+                            if (code == 206) {
+                                val cr = c.getHeaderField("Content-Range") ?: ""
+                                val m = Regex("bytes (\\d+)-(\\d+)/(\\d+|\\*)").find(cr)
+                                val startAt = m?.groupValues?.get(1)?.toLongOrNull() ?: -1L
+                                if (startAt != off) {
+                                    if (!restarted && off > 0) { restarted = true; off = 0L; continue }
+                                    throw java.io.IOException("range")
+                                }
+                                val tot = m?.groupValues?.get(3)?.toLongOrNull() ?: 0L
+                                if (tot > 0) sv.total = tot
+                            } else off = 0L   // السيرفر تجاهل Range: نبدأ من الأول على نفس الملف
+                            c.getHeaderField("ETag")?.let { sv.etag = it }
+                            if (sv.total <= 0) { val len = c.contentLength.toLong(); if (len > 0) sv.total = off + len }
+                            dlTotal = sv.total; saveState(a, sv)
+                            var got = off; var savedAt = got
+                            c.inputStream.use { inp -> openAppend(a, sv, off).use { o ->
+                                val buf = ByteArray(1 shl 16); var last = -1
+                                while (true) { val k = inp.read(buf); if (k < 0) break; o.write(buf, 0, k); got += k; dlGot = got
+                                    if (sv.total > 0) { val pc = pctOf(got, sv.total); if (pc != last) { last = pc; dlPct = pc } }
+                                    if (got - savedAt >= (1 shl 20)) { savedAt = got; sv.got = got; saveState(a, sv) }   // الحالة بتتحفظ كل ميجا
+                                    repaint(a, false) }
+                            } }
+                            sv.got = got; saveState(a, sv)
+                            if (sv.total > 0 && got != sv.total) { incomplete = true; break }
+                            if (sv.total <= 0) sv.total = got
+                            break
+                        } finally { try { c.disconnect() } catch (_: Throwable) { } }
+                    }
+                    if (!incomplete) {
+                        finishName(a, sv)
+                        val f = cacheCopy(a, sv)
+                        if (f != null) { r = check(a, f, myVc(a), mySigs(a)); if (r == null) deleteSaved(a) }
+                        else incomplete = true
+                    }
+                }
+            } catch (t: Throwable) { Diag.err("kupd dl", t); incomplete = (saved?.got ?: 0L) > 0 }
             val rr = r
-            st = if (rr == null) ST_FAIL else if (rr.sigOk == false) ST_IDLE else ST_READY   // v40
+            st = if (rr != null) { if (rr.sigOk == false) ST_IDLE else ST_READY }
+                 else if (incomplete && (saved?.got ?: 0L) > 0) ST_PART else ST_FAIL
+            if (st == ST_PART) { dlGot = saved?.got ?: dlGot; dlTotal = saved?.total ?: dlTotal }
             busy = false; dlPct = -1
             a.runOnUiThread {
                 repaint(a, true)
-                // v40: لو الطفل جوه لعبة مش بنقاطعه — الشريط بيقول «جاهز» ورسالة التسطيب بتطلع لما يرجع للبيوت
                 val calm = a.cur is SettingsScreen || (a.cur is Home && a.homeSec != 6)
                 if (rr != null) { found = rr; if (rr.sigOk == false) ask(a, rr) else if (calm) install(a, rr.f) else { pendFile = rr; pendNet = null } }
-                else if (calm) { Snd.boop(); a.fx.celebrate("التنزيل موصلش — جرّب تاني أو حط الملف في التنزيلات", false, false) }
+                else if (calm) { Snd.boop(); a.fx.celebrate(
+                    if (st == ST_PART) "التنزيل وقف عند " + arNum(pctOf(dlGot, dlTotal)) + "% — دوس «استكمال التحميل» وهنكمّل"
+                    else "التنزيل موصلش — جرّب تاني أو حط الملف في التنزيلات", false, false) }
             }
         }
     }
@@ -8645,12 +8862,19 @@ object KUpd {
         lastCheck = now
         busy = true
         bg {
+            val rst = restore(a)   // updresume: نازل كامل/ناقص في التنزيلات من فتحة فاتت؟
             val nn = netNewer(a); net = nn
             if (nn != null) {
-                busy = false; pendNet = nn; pendFile = null
-                a.runOnUiThread { (a.cur as? SettingsScreen)?.invalidate(); tryShow(a) }
+                busy = false
+                if (nn.vc == saved?.vc && rst == ST_READY) { pendFile = found; pendNet = null }
+                else { pendNet = nn; pendFile = null; if (nn.vc != saved?.vc && rst != ST_IDLE) st = ST_IDLE }   // الأحدث بيبدّل القديم وقت التنزيل
+                a.runOnUiThread { (a.cur as? SettingsScreen)?.invalidate(); repaint(a, true); tryShow(a) }
                 return@bg
             }
+            if (rst == ST_READY) { busy = false; pendFile = found; pendNet = null
+                a.runOnUiThread { (a.cur as? SettingsScreen)?.invalidate(); repaint(a, true); tryShow(a) }; return@bg }
+            if (rst == ST_PART) { busy = false; pendNet = lastNet; pendFile = null
+                a.runOnUiThread { (a.cur as? SettingsScreen)?.invalidate(); repaint(a, true); tryShow(a) }; return@bg }
             val r = if (canRead(a)) scan(a) else null; found = r; busy = false
             a.runOnUiThread {
                 if (r != null) {
@@ -8675,17 +8899,39 @@ object KUpd {
         if (a.locked) { Snd.boop(); a.fx.celebrate("افتح القفل 🔓 الأول وبعدين حدّث", false, false); return }
         if (askPerm && Build.VERSION.SDK_INT in 23..29 && !canRead(a)) {
             wantRescan = true
-            try { Activity::class.java.getMethod("requestPermissions", Array<String>::class.java, Int::class.javaPrimitiveType).invoke(a, arrayOf("android.permission.READ_EXTERNAL_STORAGE"), RC_PERM); return } catch (_: Throwable) { wantRescan = false }
+            try { Activity::class.java.getMethod("requestPermissions", Array<String>::class.java, Int::class.javaPrimitiveType)
+                .invoke(a, if (Build.VERSION.SDK_INT <= 28) arrayOf("android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE")
+                           else arrayOf("android.permission.READ_EXTERNAL_STORAGE"), RC_PERM); return } catch (_: Throwable) { wantRescan = false }
         }
-        run { val r = found; if (st == ST_READY && r != null && r.f.isFile && r.sigOk != false) { Snd.click(); ask(a, r); return } }   // v40: التحديث نازل خلاص
+        // updresume: بنشيّك على النت الأول — لو في أحدث من اللي نازل/الناقص، هو اللي يتعرض وبيبدّل القديم
         busy = true; Snd.click(); a.fx.celebrate("بندوّر على تحديث...", false, false)
         bg {
+            val rst = restore(a)
             val nn = netNewer(a); net = nn
-            val r = if (nn == null && canRead(a)) scan(a) else null; found = r; busy = false
-            a.runOnUiThread { (a.cur as? SettingsScreen)?.invalidate(); if (nn != null) askNet(a, nn) else if (r != null) ask(a, r) else notFound(a) }
+            val r = if (nn == null && rst == ST_IDLE && canRead(a)) scan(a) else null
+            if (r != null) found = r
+            busy = false
+            a.runOnUiThread {
+                (a.cur as? SettingsScreen)?.invalidate(); repaint(a, true)
+                when {
+                    nn != null && nn.vc == saved?.vc && rst == ST_READY && found != null -> ask(a, found!!)
+                    nn != null -> askNet(a, nn)
+                    rst == ST_READY && found != null -> ask(a, found!!)
+                    rst == ST_PART && lastNet != null -> askNet(a, lastNet!!)
+                    r != null -> ask(a, r)
+                    else -> notFound(a)
+                }
+            }
         }
     }
-    fun onPerm(a: MainActivity) { if (wantRescan) { wantRescan = false; manual(a, false) } }
+    fun onPerm(a: MainActivity) {
+        val n = pendDl
+        if (n != null) { pendDl = null
+            if (canWrite(a)) download(a, n)
+            else { Snd.boop(); a.fx.celebrate("لازم تسمح بالتخزين علشان التحديث يتحفظ في التنزيلات ويكمل بعدين", false, false) }
+            return }
+        if (wantRescan) { wantRescan = false; manual(a, false) }
+    }
 
     fun dlg(a: MainActivity): android.app.AlertDialog.Builder = android.app.AlertDialog.Builder(a)
     fun verName(a: MainActivity): String = try { a.packageManager.getPackageInfo(a.packageName, 0).versionName ?: "" } catch (_: Throwable) { "" }
@@ -8709,7 +8955,7 @@ object KUpd {
             }
             dlg(a).setTitle("في تحديث لـ A2R Kids ✨")
                 .setMessage("النسخة الجديدة: " + r.vn + "\nاللي عندك: " + verName(a) + "\n\nالنجوم والمستويات مش هتتمسح.\n\n" + r.f.name)
-                .setPositiveButton("سطّبها") { _, _ -> showing = false; install(a, r.f) }
+                .setPositiveButton("تثبيت") { _, _ -> showing = false; install(a, r.f) }
                 .setNegativeButton("بعدين") { _, _ -> laterVc = r.vc }
                 .setOnDismissListener { showing = false }.create().show()
         } catch (_: Throwable) { }
