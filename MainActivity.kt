@@ -3006,6 +3006,7 @@ class Home(a: MainActivity) : Screen(a) {
     var eduN = 0; val hdrs = ArrayList<Pair<String, RectF>>()
     val avR = RectF()   // v35: شكلي في الرئيسية
     val updPR = RectF()   // v40: شريط حالة التحديث
+    val updXR = RectF()   // updbanner: ✕ إخفاء الشريط في الفتحة دي بس (زي Contacts)
     val lockR = RectF(); val starR = RectF(); val searchR = RectF(); var holdT = -1f; var lockHint = 0f
     val rects = ArrayList<RectF>()
     var headH = 0f
@@ -3198,7 +3199,8 @@ class Home(a: MainActivity) : Screen(a) {
     }
     /** v40: شريط صغير بحالة التحديث في الهيدر: تحت زرار الإعدادات/البحث وشمال اللوجو — مش بيغطي الألعاب ولا زرار البيوت */
     fun drawUpd(c: Canvas, ls: Float) {
-        updPR.setEmpty()
+        updPR.setEmpty(); updXR.setEmpty()
+        if (a.locked) return   // updbanner: القفل شغّال = الشريط للبابا/الماما في الإعدادات بس، الطفل ميشوفش «تثبيت»
         if (!KUpd.pillOn()) return
         val top = max(lockR.bottom, searchR.bottom) + dp(6f)
         val right = W / 2f - ls / 2f - dp(6f)
@@ -3208,12 +3210,15 @@ class Home(a: MainActivity) : Screen(a) {
         val st = KUpd.st; val bar = st == KUpd.ST_DL
         box(c, updPR, K.WHITE)
         val col = if (st == KUpd.ST_FAIL) 0xFFE0702E.toInt() else if (st == KUpd.ST_READY) 0xFF2E9E44.toInt() else K.PURPLE_D
-        val maxW = updPR.width() - dp(12f)
+        val hasX = st != KUpd.ST_DL   // ✕ مش شغّال وهو بينزّل (زي Contacts)
+        if (hasX) updXR.set(updPR.left, updPR.top, updPR.left + dp(34f), updPR.bottom)
+        val maxW = updPR.width() - dp(12f) - (if (hasX) dp(30f) else 0f)
         var t = KUpd.statusText(false); var fs = min(dp(14f), h * (if (bar) 0.34f else 0.4f))
         tp.textSize = fs
         if (tp.measureText(t) > maxW) t = KUpd.statusText(true)
         while (fs > dp(9f)) { tp.textSize = fs; if (tp.measureText(t) <= maxW) break; fs *= 0.92f }
-        label(c, t, updPR.centerX(), if (bar) updPR.top + h * 0.38f else updPR.centerY(), fs, col)
+        label(c, t, updPR.centerX() + (if (hasX) dp(15f) else 0f), if (bar) updPR.top + h * 0.38f else updPR.centerY(), fs, col)
+        if (hasX) label(c, "✕", updXR.centerX(), updXR.centerY(), dp(15f), col)
         if (bar) {
             val bl = updPR.left + dp(10f); val br = updPR.right - dp(10f); val bh = max(dp(4f), h * 0.12f); val by = updPR.bottom - h * 0.24f
             p.style = Paint.Style.FILL; p.color = 0xFFEDE7F6.toInt(); c.drawRoundRect(RectF(bl, by - bh / 2f, br, by + bh / 2f), bh / 2f, bh / 2f, p)
@@ -3284,6 +3289,7 @@ class Home(a: MainActivity) : Screen(a) {
         if (e.actionMasked == MotionEvent.ACTION_UP && lockR.contains(e.x, e.y) && none) { Snd.click(); a.show(SettingsScreen(a)); return }
         if (e.actionMasked == MotionEvent.ACTION_UP && searchR.contains(e.x, e.y) && none) { Snd.click(); if (sec != 6) { a.searchQ = ""; a.homeSec = 6; a.resetScroll = true; a.goHome() } else a.searchBox?.let { it.requestFocus(); try { (a.getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).showSoftInput(it, 0) } catch (_: Throwable) { } }; return }
         if (e.actionMasked == MotionEvent.ACTION_UP && starR.contains(e.x, e.y) && none) { Snd.click(); Snd.say("t_stars"); a.openTile { StarsScreen(a) }; return }
+        if (e.actionMasked == MotionEvent.ACTION_UP && updXR.contains(e.x, e.y) && none) { KUpd.dismissBanner(a); return }   // updbanner: ✕
         if (e.actionMasked == MotionEvent.ACTION_UP && updPR.contains(e.x, e.y) && none) { KUpd.pillTap(a); return }   // v40
         if (e.actionMasked == MotionEvent.ACTION_UP && avR.contains(e.x, e.y) && none) { Snd.click(); Snd.say("t_avatar"); a.openTile { AvatarScreen(a) }; return }   // v35
         val list = if (sec < 0) hRects else rects
@@ -8405,8 +8411,8 @@ class SettingsScreen(a: MainActivity, val firstRun: Boolean = false) : Screen(a)
         val nu = KUpd.found; val nn = KUpd.net; val dp0 = KUpd.dlPct
         val ust = KUpd.st   // v40: حالة التحديث + شريط التقدم
         if (ust == KUpd.ST_DL || dp0 >= 0) label(c, KUpd.statusText(false), updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 11f), 0xFF2E9E44.toInt())
-        else if (ust == KUpd.ST_READY) label(c, "جاهز — تثبيت ✓", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
-        else if (ust == KUpd.ST_PART) label(c, KUpd.statusText(false), updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 12f), 0xFFE0702E.toInt())
+        else if (ust == KUpd.ST_READY) label(c, KUpd.statusText(true), updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 12f), 0xFF2E9E44.toInt())
+        else if (ust == KUpd.ST_PART) label(c, KUpd.statusText(true), updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 12f), 0xFFE0702E.toInt())
         else if (ust == KUpd.ST_FAIL) label(c, "التحديث موصلش ↻", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFFE0702E.toInt())
         else if (nn != null) label(c, "جاهزة: 1.0." + nn.vc + " ✨", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
         else if (nu != null && nu.sigOk != false) label(c, "جاهزة: " + nu.vn + " ✨", updR.centerX(), updR.centerY() + dp(8f), min(dp(14f), updR.width() / 10f), 0xFF2E9E44.toInt())
@@ -8686,18 +8692,29 @@ object KUpd {
         lastPaint = now
         a.runOnUiThread { val s = a.cur; if (s is Home || s is SettingsScreen) s.invalidate() }
     }
-    fun pillOn(): Boolean = st == ST_DL || st == ST_READY || st == ST_FAIL || st == ST_PART
+    // updbanner: ✕ بيخفي شريط البيوت في الفتحة دي بس (نفس آلية Contacts: الحالة
+    // والملف المحفوظين في التنزيلات ما بيتلمسوش)، فبيرجع يظهر عند فتح التطبيق
+    // تاني من restore. حالة الإعدادات (منطقة البابا/الماما) بتفضل باينة دايمًا.
+    @Volatile var bannerDismissed = false
+    fun pillOn(): Boolean = !bannerDismissed && (st == ST_DL || st == ST_READY || st == ST_FAIL || st == ST_PART)
+    fun dismissBanner(a: MainActivity) { bannerDismissed = true; Snd.pop(); repaint(a, true) }
     /** نسبة التنزيل 0..1، أو -1 لو حجم الملف مش معروف */
     fun frac(): Float = if (dlTotal > 0) (dlGot.toFloat() / dlTotal).coerceIn(0f, 1f) else -1f
     fun statusText(short: Boolean): String = when (st) {
         ST_DL -> (if (short) "تحديث " else "بينزّل التحديث ") + (if (dlTotal > 0) arNum(((dlGot * 100) / dlTotal).toInt().coerceIn(0, 100)) + "%" else String.format(Locale.US, "%.1f", dlGot / 1048576.0) + " ميجا")
-        ST_READY -> if (short) "تثبيت ✓" else "التحديث جاهز ✓ — دوس للتثبيت"
-        ST_PART -> "استكمال التحميل " + (if (dlTotal > 0) arNum(((dlGot * 100) / dlTotal).toInt().coerceIn(0, 100)) + "%" else String.format(Locale.US, "%.1f", dlGot / 1048576.0) + " ميجا")
+        ST_READY -> { val vc = saved?.vc ?: found?.vc ?: lastNet?.vc ?: 0L
+            if (vc > 0) (if (short) "v1.0." + vc + " اتنزل — تثبيت ✓" else "التحديث v1.0." + vc + " اتنزل — تثبيت")
+            else if (short) "تثبيت ✓" else "التحديث جاهز ✓ — دوس للتثبيت" }
+        ST_PART -> { val vc = saved?.vc ?: lastNet?.vc ?: 0L
+            val pct = if (dlTotal > 0) arNum(((dlGot * 100) / dlTotal).toInt().coerceIn(0, 100)) + "%" else String.format(Locale.US, "%.1f", dlGot / 1048576.0) + " ميجا"
+            if (!short && vc > 0 && dlTotal > 0) "التحديث v1.0." + vc + " نزل منه " + pct + " — استكمال التحميل " + pct
+            else "استكمال التحميل " + pct }
         ST_FAIL -> if (short) "موصلش ↻" else "التحديث موصلش ↻"
         else -> ""
     }
     /** v40: دوسة على شريط التحديث في البيوت: جاهز = رسالة التسطيب المعتادة، موصلش = نحاول تاني */
     fun pillTap(a: MainActivity) {
+        if (a.locked) { Snd.boop(); a.fx.celebrate("ده للبابا/الماما 🔒", false, false); return }   // updbanner: الطفل ميثبّتش ولا يكمّل تنزيل والقفل شغّال
         when (st) {
             ST_READY -> {
                 val r = found
@@ -8965,6 +8982,8 @@ object KUpd {
     }
     fun download(a: MainActivity, n: Net) {
         if (busy) return
+        if (a.locked) { Snd.boop(); a.fx.celebrate("افتح القفل 🔓 الأول وبعدين حدّث", false, false); return }   // updbanner: زي manual/install
+        bannerDismissed = false   // التنزيل بدأ: شريط التقدم يبان حتى لو كان اتقفل بـ✕
         // صلاحية الكتابة في التنزيلات (أندرويد 6-9 بس؛ 5 وأقدم مع التثبيت، و10+ MediaStore من غير صلاحية)
         if (Build.VERSION.SDK_INT in 23..28 && !canWrite(a)) {
             pendDl = n
@@ -9155,12 +9174,19 @@ object KUpd {
     const val EVERY = 30L * 60_000L
     const val MIN_GAP = 10L * 60_000L
     /** فتحة جديدة للتطبيق (onCreate): «بعدين» القديمة تتنسي */
-    fun fresh() { laterVc = 0L; lastCheck = 0L }
+    fun fresh() { laterVc = 0L; lastCheck = 0L; bannerDismissed = false }
     fun auto(a: MainActivity, force: Boolean = true) {
-        if (busy || a.locked) return
+        if (busy) return
         val now = SystemClock.elapsedRealtime()
         if (!force && lastCheck != 0L && now - lastCheck < MIN_GAP) return
         lastCheck = now
+        if (a.locked) {
+            // updbanner: القفل شغّال = نرجّع الحالة المحفوظة بس (كامل/ناقص يبان
+            // في الإعدادات للبابا/الماما) من غير نت ولا رسالة ولا شريط للطفل.
+            busy = true
+            bg { restore(a); busy = false; a.runOnUiThread { (a.cur as? SettingsScreen)?.invalidate() } }
+            return
+        }
         busy = true
         bg {
             val rst = restore(a)   // updresume: نازل كامل/ناقص في التنزيلات من فتحة فاتت؟
