@@ -249,7 +249,7 @@ object Snd {
             while (waitQ.size >= 3) { val i = waitQ.indexOfFirst { it.tag != "praise" }; if (i < 0) { waitQ.removeAt(0); break }; waitQ.removeAt(i) }   // v56: الإخلاء يشيل أقدم حاجة مش مدح
             waitQ.add(QItem(tag, SystemClock.uptimeMillis(), f))
         }
-        qh.removeCallbacks(pump); qh.postDelayed(pump, 80)
+        qh.removeCallbacks(pump); qh.postDelayed(pump, 25)   // v61: الطابور يتحرك أسرع
     }
     private val pump: Runnable = object : Runnable {
         override fun run() {
@@ -259,7 +259,7 @@ object Snd {
                 synchronized(waitQ) { waitQ.remove(head) }
                 forcing = true; try { head.f() } catch (_: Throwable) { } finally { forcing = false }
             }
-            if (synchronized(waitQ) { waitQ.isNotEmpty() }) qh.postDelayed(this, 80)
+            if (synchronized(waitQ) { waitQ.isNotEmpty() }) qh.postDelayed(this, 25)   // v61
         }
     }
     /** v44: يتقال بعد ما أي صوت شغال يخلص (من غير ما يقطعه) — لو مفيش حاجة شغالة يتقال على طول */
@@ -288,7 +288,7 @@ object Snd {
         try {
             killMp()   // v44: بيوقف كمان باقي الجملة المتسلسلة (كانت ممكن تكمّل فوق الجديد)
             // متحمّل مسبقًا؟ يشتغل فورًا
-            voicePath(key)?.let { pth -> val id = synchronized(poolIds) { poolIds[pth] ?: 0 }; if (id > 0 && synchronized(poolIds) { loaded.contains(id) }) { Tts.stop(); val st = pool().play(id, 1f, 1f, 2, 0, 1f); if (st != 0) { qStream = st; quickEnd = SystemClock.uptimeMillis() + (synchronized(durMs) { durMs[pth] } ?: 1200L) + 60; return } } }
+            voicePath(key)?.let { pth -> val id = synchronized(poolIds) { poolIds[pth] ?: 0 }; if (id > 0 && synchronized(poolIds) { loaded.contains(id) }) { Tts.stop(); val st = pool().play(id, 1f, 1f, 2, 0, 1f); if (st != 0) { qStream = st; quickEnd = SystemClock.uptimeMillis() + (synchronized(durMs) { durMs[pth] } ?: 1200L); return } } }
             var fdc: android.content.res.AssetFileDescriptor? = null
             for (nm in arrayOf("v/" + key + (if (girl) "_girl" else "_boy") + ".ogg", "v/" + key + (if (girl) "_girl" else "_boy") + ".wav", "v/$key.ogg", "v/$key.wav")) { try { fdc = am.openFd(nm); break } catch (_: Throwable) { } }
             if (fdc == null) { if (Tts.KEYS.containsKey(key)) ttsAt = SystemClock.uptimeMillis(); Tts.sayKey(key); return }
@@ -328,7 +328,7 @@ object Snd {
     /** v32: لو فيه جملة متسلسلة (مدح + اسم) لسه شغالة، الصوت ده يستنى لحد ما تخلص بدل ما يقطعها */
     @Volatile private var chainGen = -1
     private val afterChain = ArrayList<String>()
-    private fun chainDone(g: Int) { if (chainGen != g) return; chainGen = -1; chainPs = emptyList(); val q = synchronized(afterChain) { val c = ArrayList(afterChain); afterChain.clear(); c }; if (q.isNotEmpty() && g == vgen) Handler(Looper.getMainLooper()).postDelayed({ if (g == vgen) for (k in q) say(k) }, 120) }
+    private fun chainDone(g: Int) { if (chainGen != g) return; chainGen = -1; chainPs = emptyList(); val q = synchronized(afterChain) { val c = ArrayList(afterChain); afterChain.clear(); c }; if (q.isNotEmpty() && g == vgen) Handler(Looper.getMainLooper()).postDelayed({ if (g == vgen) for (k in q) say(k) }, 30) }
     fun sayAfter(key: String) { queue(key) { say(key) } }   // v44: بيستنى أي صوت شغال (مش الجملة المتسلسلة بس)
     /** v30: أرقام المدح المسموحة — p3 اتسجّل من جديد «هايل» (أحمد 2026-12-09) */
     val PRAISE_OK = intArrayOf(0, 1, 2, 3, 4, 5)
@@ -340,6 +340,7 @@ object Snd {
     // تسجيل الدلع nick_boy/nick_girl لسه مش موجود → المدح لوحده لحد ما يتسجل (في شيت الأصوات).
     fun praiseN(i: Int, withName: Boolean = false) {
         if (!has("p$i")) { say("p$i", true); return }
+        if (!withName && has("pn" + i + "_0")) { say("pn" + i + "_0", true); return }   // v61: المدح + يا بطل/بطلة في ملف واحد، مفيش فاصل بينهم
         val nk = if (withName) Kid.clip() else if (has("nick")) "nick" else null
         if (nk != null) chain(listOf("p$i", nk), "", true) else say("p$i", true)
     }
@@ -352,7 +353,8 @@ object Snd {
             2 -> if (has("shater") && Kid.clip() != null) null else Kid.clip()
             else -> if (has("nick")) "nick" else null
         }
-        if (form == 2 && has("shater") && Kid.clip() != null) chain(listOf("shater", Kid.clip()!!), "", true)
+        if (form < 2 && has("pn" + i + "_" + form)) say("pn" + i + "_" + form, true)   // v61: ملف واحد للمدح + الدلع
+        else if (form == 2 && has("shater") && Kid.clip() != null) chain(listOf("shater", Kid.clip()!!), "", true)
         else if (nk != null) chain(listOf("p$i", nk), "", true) else say("p$i", true)
     }
     fun stopVoice() { vgen++; stopQuick(); synchronized(waitQ) { waitQ.clear() }; protGen = -1; killMp(); Tts.stop(); ttsAt = 0L }   // v44: الخروج بيمسح الطابور كمان
@@ -2511,7 +2513,7 @@ class Fx(ctx: Context) : View(ctx) {
         }
         if (speakPraise || big) Snd.ding()   // v56: دينج قصير بدل تشايم طويل كان بيزاحم أول المدح سمعياً
         val sc0 = (context as? MainActivity)?.cur
-        if (speakPraise) { val sc = sc0; postDelayed({ if ((context as? MainActivity)?.cur === sc) Snd.queue("praise") { Snd.praiseForm(idx, form) } }, 300) }
+        if (speakPraise) { val sc = sc0; postDelayed({ if ((context as? MainActivity)?.cur === sc) Snd.queue("praise") { Snd.praiseForm(idx, form) } }, 60) }   // v61: الفاصل قبل المدح كان 300ms
         if (un) postDelayed({ if ((context as? MainActivity)?.cur === sc0) Snd.queue("v_unlock") { Snd.sayP("v_unlock") } }, 360)   // v44: «ستيكر جديد» بعد المدح + الاسم وقبل السؤال الجاي   // v30: مايتقالش بعد الخروج من اللعبة
         if (!running) { running = true; last = SystemClock.uptimeMillis(); postOnAnimation(tick) }
     }
@@ -2525,7 +2527,7 @@ class Fx(ctx: Context) : View(ctx) {
         lastForm = (lastForm + 1) % forms.size; val form = forms[lastForm]
         val idx = Snd.PRAISE_OK.filter { it != 1 }.pick()
         val sc = (context as? MainActivity)?.cur
-        postDelayed({ if ((context as? MainActivity)?.cur === sc) Snd.queue("praise") { Snd.praiseForm(idx, form) } }, 300)
+        postDelayed({ if ((context as? MainActivity)?.cur === sc) Snd.queue("praise") { Snd.praiseForm(idx, form) } }, 60)   // v61
     }
     private val tick = object : Runnable {
         override fun run() {
@@ -8329,7 +8331,7 @@ class PlanetsQ(a: MainActivity) : Quiz(a) {
     val COLS = intArrayOf(0xFFB8A89A.toInt(), 0xFFFFC83D.toInt(), 0xFF3D8BFF.toInt(), 0xFFFF7043.toInt(), 0xFFFFB067.toInt(), 0xFFE8D8A8.toInt())
     var target = 2; val ch = IntArray(3)
     override fun round() { n = 3; target = rndi(NAMES.size); val l = (listOf(target) + others(NAMES.indices.toList(), target, 2)).shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(target) }
-    override fun ask() { Snd.say("pl_q"); vlater(1600) { Snd.tts(NAMES[target]) } }
+    override fun ask() { Snd.chain(listOf("pl_q", "pln_" + (target + 1)), G.t("دوسي على الكوكب اللي اسمه ", "دوس على الكوكب اللي اسمه ") + NAMES[target], true) }   // v61: اسم الكوكب بتسجيل التطبيق
     override fun drawQ(c: Canvas, r: RectF) = label(c, "فين كوكب " + NAMES[target] + "؟", r.centerX(), r.centerY(), min(r.height() * 0.4f, r.width() / 10f), K.PURPLE_D)
     override fun drawOpt(c: Canvas, i: Int, r: RectF) {
         val k = ch[i]; val R = r.height() * (if (k == 4) 0.3f else 0.24f); val cx = r.centerX(); val cy = r.centerY() - r.height() * 0.06f
@@ -8360,28 +8362,30 @@ class OppositesQ(a: MainActivity) : Quiz(a) {
 // ====================== ألعاب مستوحاة من أفكار تعليمية (محتوى ورسوم خاصة بينا) ======================
 /** بنك محتوى واحد يغذّي البطاقات والصناديق والعجلة والجزيرة وبوابة الأسئلة */
 object MBank {
-    class Q(val prompt: String, val choices: List<String>, val good: Int, val say: String, val pic: Int = -1)
-    private fun make(prompt: String, right: String, wrong: List<String>, say: String, pic: Int = -1): Q {
+    class Q(val prompt: String, val choices: List<String>, val good: Int, val say: String, val pic: Int = -1, val keys: List<String> = emptyList())   // v61: keys = تسجيلات السؤال متسلسلة
+    private fun make(prompt: String, right: String, wrong: List<String>, say: String, pic: Int = -1, keys: List<String> = emptyList()): Q {
         val l = (listOf(right) + wrong.distinct().filter { it != right }.shuffled(RND).take(2)).shuffled(RND)
-        return Q(prompt, l, l.indexOf(right), say, pic)
+        return Q(prompt, l, l.indexOf(right), say, pic, keys)
     }
     fun letterQ(): Q {
         val li = rndi(28)
         val wrong = (0 until 28).filter { it != li }.shuffled(RND).take(2).map { Letters.WORD[it] }
         return make("إيه اللي بيبدأ بحرف «" + Letters.LET[li] + "»؟", Letters.WORD[li], wrong,
-            G.t("دوسي على اللي بيبدأ بحرف ", "دوس على اللي بيبدأ بحرف ") + Letters.LET[li], li)
+            G.t("دوسي على اللي بيبدأ بحرف ", "دوس على اللي بيبدأ بحرف ") + Letters.LET[li], li,
+            listOf("mb_letter", "l" + (li + 1)))
     }
     fun syllableQ(): Q {
         val li = rndi(28); val marks = arrayOf("َ", "ِ", "ُ"); val names = arrayOf("فتحة", "كسرة", "ضمة")
         val mi = rndi(3); val right = Letters.LET[li] + marks[mi]
         val wrong = (0..2).filter { it != mi }.map { Letters.LET[li] + marks[it] }
         return make("فين الحرف اللي عليه " + names[mi] + "؟", right, wrong,
-            G.t("دوسي على حرف ", "دوس على حرف ") + Letters.LET[li] + " اللي عليه " + names[mi], li)
+            G.t("دوسي على حرف ", "دوس على حرف ") + Letters.LET[li] + " اللي عليه " + names[mi], li,
+            listOf("mb_syl", "l" + (li + 1), arrayOf("mb_fatha", "mb_kasra", "mb_damma")[mi]))
     }
     fun numberQ(): Q {
         val v = 2 + rndi(8); val wrong = listOf(v + 1, v - 1, v + 2).filter { it > 0 }.map { arNum(it) }
         return make("إيه الرقم اللي بعد " + arNum(v - 1) + "؟", arNum(v), wrong,
-            "إيه الرقم اللي بعد " + arNum(v - 1) + "؟")
+            "إيه الرقم اللي بعد " + arNum(v - 1) + "؟", -1, listOf("nn_after", "n" + (v - 1)))
     }
     fun mixed(): Q = when (rndi(3)) { 0 -> letterQ(); 1 -> syllableQ(); else -> numberQ() }
     // سور قصيرة لسن ٥ سنين: الآية واللي بعدها
@@ -8396,7 +8400,8 @@ object MBank {
         val ai = rndi(ayat.size - 1); val right = ayat[ai + 1]
         val wrong = SURAHS.indices.filter { it != si }.shuffled(RND).take(2).map { SURAHS[it].second[rndi(SURAHS[it].second.size)] }
         return make("سورة " + SURAHS[si].first + ":\n" + ayat[ai] + "\nإيه الآية اللي بعدها؟", right, wrong,
-            "من سورة " + SURAHS[si].first + ". " + ayat[ai] + ". إيه الآية اللي بعدها؟")
+            "من سورة " + SURAHS[si].first + ". " + ayat[ai] + ". إيه الآية اللي بعدها؟", -1,
+            listOf("qr_from", "qr_s" + (si + 1), "qr_a" + (si + 1) + "_" + (ai + 1), "qr_next"))
     }
 }
 
@@ -8404,7 +8409,8 @@ object MBank {
 class QGate(val s: Screen) {
     var q: MBank.Q? = null; var onOk: (() -> Unit)? = null
     val rects = ArrayList<RectF>(); var shakeI = -1; var shakeT = 0f; var tries = 0
-    fun open(qq: MBank.Q, ok: () -> Unit) { q = qq; onOk = ok; tries = 0; shakeI = -1; Snd.tts(qq.say); s.invalidate() }
+    fun open(qq: MBank.Q, ok: () -> Unit) { q = qq; onOk = ok; tries = 0; shakeI = -1; speakQ(qq); s.invalidate() }
+    fun speakQ(qq: MBank.Q) { if (qq.keys.isEmpty()) Snd.tts(qq.say) else Snd.chain(qq.keys, qq.say, true) }   // v61: السؤال بتسجيل التطبيق، وصوت الموبايل احتياطي بس
     fun isOpen() = q != null
     fun layout() {
         rects.clear(); if (s.W == 0) return
@@ -8434,7 +8440,7 @@ class QGate(val s: Screen) {
         val i = rects.indexOfFirst { it.contains(e.x, e.y) }
         if (i < 0 || i >= qq.choices.size) return true
         if (i == qq.good) { q = null; Snd.ding(); val ok = onOk; onOk = null; s.invalidate(); ok?.invoke() }
-        else { shakeI = i; shakeT = 1f; tries++; Snd.boop(); s.startAnim(); s.later(700) { if (q === qq) Snd.tts(qq.say) } }
+        else { shakeI = i; shakeT = 1f; tries++; Snd.boop(); s.startAnim(); s.later(700) { if (q === qq) speakQ(qq) } }
         return true
     }
 }
@@ -8566,7 +8572,8 @@ class WheelG(a: MainActivity) : Screen(a) {
                 val wrong = (0 until 28).filter { it != li }.shuffled(RND).take(2).map { Letters.WORD[it] }
                 val l = (listOf(Letters.WORD[li]) + wrong).shuffled(RND)
                 later(500) { gate.open(MBank.Q("العجلة وقفت على حرف «" + Letters.LET[li] + "»\nإيه اللي بيبدأ بيه؟", l, l.indexOf(Letters.WORD[li]),
-                    G.t("العجلة وقفت على حرف ", "العجلة وقفت على حرف ") + Letters.LET[li] + G.t("، دوسي على اللي بيبدأ بيه", "، دوس على اللي بيبدأ بيه"), li)) {
+                    G.t("العجلة وقفت على حرف ", "العجلة وقفت على حرف ") + Letters.LET[li] + G.t("، دوسي على اللي بيبدأ بيه", "، دوس على اللي بيبدأ بيه"), li,
+                    listOf("wh_stopped", "l" + (li + 1), "wh_what"))) {
                     streak++; a.fx.celebrate(null, true, streak % 5 == 0); invalidate() } }
             }
         }
@@ -8585,7 +8592,7 @@ class FishLettersG(a: MainActivity) : Screen(a) {
     class Fish(var li: Int, var x: Float, var y: Float, var v: Float, val col: Int)
     val fishes = ArrayList<Fish>(); var target = 0; var streak = 0; var caught = -1
     val COLS = intArrayOf(0xFFFF3B5C.toInt(), 0xFF3D8BFF.toInt(), 0xFF4CC93F.toInt(), 0xFFFFB020.toInt(), 0xFFFF6FB5.toInt())
-    init { later(700) { Snd.say("fl_q") } }
+    init { later(700) { Snd.say("fh_q") } }   // v61: مفتاح خاص بصيد الحروف (fl_q بتاعة يطفو ويغرق)
     fun deal() {
         if (W == 0) return
         fishes.clear(); val ls = (0 until 28).shuffled(RND).take(5); target = ls[rndi(5)]; caught = -1
@@ -11167,7 +11174,7 @@ object Tts {
         KEYS["t_flipcards"] = { "البطاقات المقلوبة" }; KEYS["fc_q"] = { G.t("اقلبي البطاقة واقري الحرف، وبعدين دوسي على الصورة اللي بتبدأ بيه", "اقلب البطاقة واقرا الحرف، وبعدين دوس على الصورة اللي بتبدأ بيه") }
         KEYS["t_mystery"] = { "صناديق المفاجآت" }; KEYS["my_q"] = { G.t("افتحي صندوق وشوفي السؤال اللي مستخبي جواه", "افتح صندوق وشوف السؤال اللي مستخبي جواه") }
         KEYS["t_wheel"] = { "عجلة الحروف" }; KEYS["wh_q"] = { G.t("دوّري العجلة، ولما تقف جاوبي على السؤال", "دوّر العجلة، ولما تقف جاوب على السؤال") }
-        KEYS["t_fishletters"] = { "صيد الحروف" }; KEYS["fl_q"] = { G.t("اصطادي السمكة اللي عليها الحرف اللي هتسمعيه", "اصطاد السمكة اللي عليها الحرف اللي هتسمعه") }
+        KEYS["t_fishletters"] = { "صيد الحروف" }; KEYS["fh_q"] = { G.t("اصطادي السمكة اللي عليها الحرف اللي هتسمعيه", "اصطاد السمكة اللي عليها الحرف اللي هتسمعه") }
         KEYS["t_island"] = { "رحلة الجزيرة" }; KEYS["is_q"] = { G.t("جاوبي صح علشان تمشي خطوة على الجزيرة وتوصلي للكنز", "جاوب صح علشان تمشي خطوة على الجزيرة وتوصل للكنز") }
         KEYS["t_qrev"] = { "مراجعة القرآن" }; KEYS["qr_q"] = { G.t("اسمعي الآية ودوسي على الآية اللي بعدها", "اسمع الآية ودوس على الآية اللي بعدها") }
         KEYS["v_gallery"] = { "اتحفظت في الاستوديو" }   // v56: احتياطي بس لو مفيش تسجيل (التسجيل بيكسب دايماً في Snd.say) — كان ساكت
