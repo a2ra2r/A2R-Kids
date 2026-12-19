@@ -1153,11 +1153,12 @@ class ClinicGame(a: MainActivity) : Quiz(a) {
     val NAME = arrayOf("القطة", "الكلب", "الأرنب", "البطة", "البقرة", "الخروف")
     val FEM = booleanArrayOf(true, false, false, true, true, false)
     val CURE = arrayOf("bandage", "thermo", "bottle", "soap")
-    var kind = 0; var prob = 0; val ch = IntArray(3)
+    var kind = 0; var prob = 0; var lastProb = -1; val ch = IntArray(3)
     override fun colsFor(n: Int) = 3
     fun symptom(): String { val f = FEM[kind]; return when (prob) { 0 -> if (f) "رجلها بتوجعها" else "رجله بتوجعه"; 1 -> if (f) "سخنة" else "سخن"; 2 -> if (f) "جعانة" else "جعان"; else -> if (f) "متوسخة" else "متوسخ" } }
     override fun round() {
-        n = 3; kind = rndi(NAME.size)  // v59: العيادة معمولة لستة حيوانات بس (أسماء/أصوات) — اختيار 17 كان بيوقّع اللعبة; prob = rndi(CURE.size)
+        n = 3; kind = rndi(NAME.size)   // v59: العيادة معمولة لستة حيوانات بس (أسماء/أصوات)
+        prob = rndi(CURE.size); if (prob == lastProb) prob = (prob + 1 + rndi(CURE.size - 1)) % CURE.size; lastProb = prob   // v63: الإصابة كانت جوه تعليق فكل الحيوانات رجلها بتوجعها — ودلوقتي بتتنوّع ومبتتكررش ورا بعض
         val l = (listOf(prob) + CURE.indices.filter { it != prob }.shuffled(RND).take(2)).shuffled(RND)
         for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(prob)
     }
@@ -2162,10 +2163,10 @@ abstract class Screen(val a: MainActivity) : View(a) {
     override fun onTouchEvent(e: MotionEvent): Boolean {
         val act = e.actionMasked
         if (act == MotionEvent.ACTION_DOWN) {
-            val b = if (errTxt != null) (if (home.r.contains(e.x, e.y)) home else null) else btns.lastOrNull { it.visible && it.r.contains(e.x, e.y) }
+            val b = if (home.r.contains(e.x, e.y)) home else if (errTxt != null) null else btns.lastOrNull { it.visible && it.r.contains(e.x, e.y) }   // v63: البيت أول حاجة — مفيش زرار تاني يغطي عليه
             if (b != null) {
                 pressed = b; b.down = true
-                if (b === home && holdHome && errTxt == null) { homeHold = SystemClock.uptimeMillis(); postOnAnimation(holdTick) }
+                // v63: البيت بيخرج بدوسة واحدة في كل الألعاب — مفيش دوسة مطوّلة
                 invalidate(); return true
             }
             if (errTxt != null) return true
@@ -6264,7 +6265,7 @@ class WashG(a: MainActivity) : Screen(a) {
     fun deal() {
         if (area.width() <= 0f) return
         val b = Lv.band()
-        kind = rndi(Zoo.NAMES.size); spots.clear(); bub.clear(); won = false; clean = 0f
+        kind = Zoo.photoKind(); spots.clear()   // v63: صورة حقيقية بس; bub.clear(); won = false; clean = 0f
         geom()
         val u = s0 * 0.56f
         val cnt = when (b) { 0 -> 5; 1 -> 7; else -> 9 }
@@ -6719,7 +6720,7 @@ class HomesG(a: MainActivity) : Screen(a) {
     init { vlater(1500) { Snd.say("hm_q") } }
     fun deal() {
         if (W == 0) return
-        val all = ArrayList<Int>(); for (i in 0 until Zoo.NAMES.size) all.add(i)
+        val all = ArrayList<Int>(); for (i in 0 until 6) all.add(i)   // v63: بيوت الستة بس — الباقي بيته كان غلط وبيظهر مرسوم
         all.shuffle(RND)
         val n = if (Lv.band() == 0) 3 else 4
         kinds.clear(); for (k in 0 until min(n, all.size)) kinds.add(all[k])
@@ -6811,14 +6812,14 @@ class SeekG(a: MainActivity) : Screen(a) {
         if (W == 0) return
         val n = 9
         items.clear(); won = false; found = -1
-        val zoo = IntArray(3); zoo[0] = 1; zoo[1] = rndi(Zoo.NAMES.size); zoo[2] = rndi(9)
+        val zoo = IntArray(3); zoo[0] = 1; zoo[1] = Zoo.photoKind(); zoo[2] = rndi(9)   // v63: صورة حقيقية بس
         target = zoo.copyOf()
         val seen = HashSet<String>()
         items.add(zoo.copyOf()); seen.add("z" + zoo[1])
         var guard = 0
         while (items.size < n && guard < 400) {
             guard++
-            val it2 = if (rndi(2) == 0) intArrayOf(1, rndi(Zoo.NAMES.size), rndi(9)) else intArrayOf(0, rndi(Sh.COUNT), rndi(9))
+            val it2 = if (rndi(2) == 0) intArrayOf(1, Zoo.photoKind(), rndi(9)) else intArrayOf(0, rndi(Sh.COUNT), rndi(9))
             val key = (if (it2[0] == 1) "z" else "s") + it2[1] + "_" + it2[2]
             if (it2[0] == 1 && it2[1] == zoo[1]) continue
             if (!seen.add(key)) continue
@@ -6875,7 +6876,7 @@ class HideG(a: MainActivity) : Screen(a) {
     init { vlater(1500) { Snd.say("hd_q") } }
     fun deal() {
         if (W == 0) return
-        kind = rndi(Zoo.NAMES.size); won = false; reveal = 0f
+        kind = Zoo.photoKind(); won = false; reveal = 0f   // v63: صورة حقيقية بس
         vis = 0.60f - 0.12f * Lv.band()
         s = min(W * 0.30f, (H - topH) * 0.22f)
         ar.set(W / 2f - s, topH + (H - topH) * 0.30f, W / 2f + s, topH + (H - topH) * 0.30f + s * 2f)
@@ -11022,7 +11023,7 @@ class SlideP(a: MainActivity) : Screen(a) {
         val sz = arrayOf(intArrayOf(2, 2), intArrayOf(3, 2), intArrayOf(3, 3))[min(lvl, 2)]; cols = sz[0]; rowsN = sz[1]
         val n = cols * rowsN; t = IntArray(n) { (it + 1) % n }; var e = n - 1
         var last = -1
-        for (k in 0 until n * 8) {
+        for (k in 0 until n * 3) {   // v63: لخبطة أخف — كانت صعبة بعد ١ لـ٣
             val ex = e % cols; val ey = e / cols; val opts = ArrayList<Int>()
             if (ex > 0) opts.add(e - 1); if (ex < cols - 1) opts.add(e + 1); if (ey > 0) opts.add(e - cols); if (ey < rowsN - 1) opts.add(e + cols)
             val o2 = opts.filter { it != last }; val m = o2.pick(); t[e] = t[m]; t[m] = 0; last = e; e = m
@@ -11046,7 +11047,7 @@ class SlideP(a: MainActivity) : Screen(a) {
             if (t[i] == 0) continue
             val x1 = area.right - (i % cols) * cs; val y0 = area.top + (i / cols) * cs; val m = dp(5f)
             val r = RectF(x1 - cs + m, y0 + m, x1 - m, y0 + cs - m)
-            box(c, r, COL[(t[i] - 1) % COL.size], done); label(c, arNum(t[i]), r.centerX(), r.centerY(), cs * 0.5f)
+            box(c, r, COL[(t[i] - 1) % COL.size], done || t[i] == i + 1); label(c, arNum(t[i]), r.centerX(), r.centerY(), cs * 0.5f)   // v63: اللي في مكانه الصح بينوّر
         }
     }
     override fun touch(e: MotionEvent) {
@@ -11054,9 +11055,13 @@ class SlideP(a: MainActivity) : Screen(a) {
         if (!area.contains(e.x, e.y)) return
         val cx0 = ((area.right - e.x) / cs).toInt().coerceIn(0, cols - 1); val cy0 = ((e.y - area.top) / cs).toInt().coerceIn(0, rowsN - 1)
         val i = cy0 * cols + cx0; if (t[i] == 0) return
-        val ex = t.indexOf(0); val dxx = abs(ex % cols - cx0); val dyy = abs(ex / cols - cy0)
-        if (dxx + dyy != 1) { Snd.boop(); return }
-        t[ex] = t[i]; t[i] = 0; Snd.tap(620.0)
+        var ex = t.indexOf(0)
+        if (ex % cols != cx0 && ex / cols != cy0) { Snd.boop(); return }
+        while (ex != i) {   // v63: دوسة واحدة بتزحلق الصف/العمود كله لحد الفراغ — أسهل على الطفل
+            val step = if (ex / cols == cy0) (if (cx0 > ex % cols) 1 else -1) else (if (cy0 > ex / cols) cols else -cols)
+            t[ex] = t[ex + step]; t[ex + step] = 0; ex += step
+        }
+        Snd.tap(620.0)
         if (solved()) { done = true; Snd.ding(); later(500) { a.fx.celebrate() }; later(3200) { if (lvl < maxL) lvl++; deal() } }
         invalidate()
     }
@@ -11651,6 +11656,8 @@ class NumGap(a: MainActivity) : Quiz(a) {
 // رسّام حيوانات بسيط بيتشارك بين الألعاب
 object Zoo {
     val NAMES = arrayOf("cat", "dog", "rabbit", "duck", "cow", "sheep", "monkey", "horse", "donkey", "rooster", "bear", "mouse", "squirrel", "turtle", "panda", "frog", "bee")   // v47: حيوانات أكتر في أكّل الحيوان
+    val PHOTO = intArrayOf(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16)   // v63: اللي ليهم صورة حقيقية بس (الفار/السنجاب/السلحفاة/الباندا ملهمش — كانوا بيظهروا مرسومين بسيط)
+    fun photoKind() = PHOTO[rndi(PHOTO.size)]
     /** v29: الحيوان بالصورة الحقيقية (كارت مدوّر بإطار أبيض) — الرسمة القديمة بس لو الصورة مش موجودة */
     fun draw(c: Canvas, kind: Int, cx: Float, cy: Float, s: Float, p: Paint) = drawPh(c, NAMES[kind.coerceIn(0, NAMES.size - 1)], cx, cy, s, p) || run { drawShape(c, kind, cx, cy, s, p); true }
     fun drawPh(c: Canvas, name: String, cx: Float, cy: Float, s: Float, p: Paint): Boolean {
@@ -11872,7 +11879,7 @@ class MomsQ(a: MainActivity) : Quiz(a) {
         n = 3
         mom = rndi(6)  // v59: صور الأمهات ستة بس — اختيار 17 كان بيوقّع اللعبة
         baby = mom
-        val others = (0 until Zoo.NAMES.size).filter { it != baby }.shuffled(RND).take(2)
+        val others = (0 until 6).filter { it != baby }.shuffled(RND).take(2)   // v63: صغيرين بصور حقيقية بس (b_ لستة بس) — الباقي كان بيظهر مرسوم بسيط
         val l = (listOf(baby) + others).shuffled(RND)
         for (i in 0 until 3) ch[i] = l[i]
         good = l.indexOf(baby)
