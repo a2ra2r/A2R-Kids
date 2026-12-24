@@ -221,7 +221,7 @@ object Snd {
     private val waitQ = ArrayList<QItem>()
     private val qh = Handler(Looper.getMainLooper())
     /** v44: المقدمات والتعليمات والأسئلة محمية تلقائيًا */
-    private val PROT = Regex("(^q_|_q\\d*$|_go$|^wc_q|^p\\d$|^v_unlock$|^km_win$|^qs_win$|^g_done$|^av_ok$)")
+    private val PROT = Regex("(^q_|_q\\d*$|_go$|^wc_q|^p\\d$|^v_unlock$|^km_win$|^qs_win$|^g_done$|^av_ok2?$)")
     fun autoProt(key: String): Boolean = PROT.containsMatchIn(key)
     private fun killMp() {
         val l = chainPs; chainPs = emptyList()
@@ -276,24 +276,27 @@ object Snd {
         vgen++; stopQuick(); killMp(); ttsAt = SystemClock.uptimeMillis(); Tts.say(text)
     }
     fun sayP(key: String) = say(key, true)
-    fun voicePath(key: String): String? = arrayOf("v/" + key + (if (girl) "_girl" else "_boy") + ".ogg", "v/$key.ogg").firstOrNull { n -> try { am.openFd(n).close(); true } catch (_: Throwable) { false } }
+    fun voicePath(key: String, g: Boolean = girl): String? = arrayOf("v/" + key + (if (g) "_girl" else "_boy") + ".ogg", "v/$key.ogg").firstOrNull { n -> try { am.openFd(n).close(); true } catch (_: Throwable) { false } }
     fun preload(keys: List<String>) {
         Thread { for (k in keys) { val pth = voicePath(k) ?: continue; synchronized(poolIds) { if (!poolIds.containsKey(pth)) try { val nid = pool().load(am.openFd(pth), 1); if (nid > 0) poolIds[pth] = nid } catch (_: Throwable) { } }
             // v44: مدة الكلمة علشان نعرف إمتى تخلص (SoundPool مبيقولش)
             if (synchronized(durMs) { !durMs.containsKey(pth) }) try { val fd = am.openFd(pth); val r = android.media.MediaMetadataRetriever(); try { r.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length); val d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull(); if (d != null) synchronized(durMs) { durMs[pth] = d } } finally { try { r.release() } catch (_: Throwable) { }; fd.close() } } catch (_: Throwable) { } } }.start()
     }
     private fun stopQuick() { if (qStream != 0) { try { pool?.stop(qStream) } catch (_: Throwable) { }; qStream = 0 }; quickEnd = 0L }
-    fun say(key: String, prot: Boolean = autoProt(key)) {
+    /** أحمد 2026-12-24: اختيار بنت/ولد في «شكلي» لازم يغيّر جملة شكلي نفسها، حتى لو إعدادات الطفل عكسها.
+     *  g = جنس الجملة دي بس، من غير ما يقلب إعدادات التطبيق كله. fallback = النص لو التسجيل ناقص. */
+    fun sayG(key: String, g: Boolean, fallback: String = "") = say(key, true, g, fallback)
+    fun say(key: String, prot: Boolean = autoProt(key), g: Boolean = girl, fallback: String = "") {
         // أحمد 2026-12-24: اسم «عصير الفواكه» وأسماء ألعاب سنتين الجديدة اتسجلت بصوته واتركّبت في ملف الصوت 2 — بتتقال بالتسجيل زي باقي الألعاب
-        if (gate(key) { say(key, prot) }) return   // v44
+        if (gate(key) { say(key, prot, g, fallback) }) return   // v44
         vgen++; stopQuick(); if (prot) protGen = vgen
         try {
             killMp()   // v44: بيوقف كمان باقي الجملة المتسلسلة (كانت ممكن تكمّل فوق الجديد)
             // متحمّل مسبقًا؟ يشتغل فورًا
-            voicePath(key)?.let { pth -> val id = synchronized(poolIds) { poolIds[pth] ?: 0 }; if (id > 0 && synchronized(poolIds) { loaded.contains(id) }) { Tts.stop(); val st = pool().play(id, 1f, 1f, 2, 0, 1f); if (st != 0) { qStream = st; quickEnd = SystemClock.uptimeMillis() + (synchronized(durMs) { durMs[pth] } ?: 1200L); return } } }
+            voicePath(key, g)?.let { pth -> val id = synchronized(poolIds) { poolIds[pth] ?: 0 }; if (id > 0 && synchronized(poolIds) { loaded.contains(id) }) { Tts.stop(); val st = pool().play(id, 1f, 1f, 2, 0, 1f); if (st != 0) { qStream = st; quickEnd = SystemClock.uptimeMillis() + (synchronized(durMs) { durMs[pth] } ?: 1200L); return } } }
             var fdc: android.content.res.AssetFileDescriptor? = null
-            for (nm in arrayOf("v/" + key + (if (girl) "_girl" else "_boy") + ".ogg", "v/" + key + (if (girl) "_girl" else "_boy") + ".wav", "v/$key.ogg", "v/$key.wav")) { try { fdc = am.openFd(nm); break } catch (_: Throwable) { } }
-            if (fdc == null) { if (Tts.KEYS.containsKey(key)) ttsAt = SystemClock.uptimeMillis(); Tts.sayKey(key); return }
+            for (nm in arrayOf("v/" + key + (if (g) "_girl" else "_boy") + ".ogg", "v/" + key + (if (g) "_girl" else "_boy") + ".wav", "v/$key.ogg", "v/$key.wav")) { try { fdc = am.openFd(nm); break } catch (_: Throwable) { } }
+            if (fdc == null) { ttsAt = SystemClock.uptimeMillis(); if (fallback.isNotBlank()) Tts.say(fallback) else Tts.sayKey(key); return }
             Tts.stop()   // v30: تسجيل جديد ميتكلمش فوق صوت موبايل قديم
             val fd = fdc   // v3: مفيش تسجيل → صوت الموبايل (لو فيه عربي)
             val p = MediaPlayer()
@@ -304,11 +307,11 @@ object Snd {
         } catch (_: Throwable) { }
     }
     /** v12: يشغّل كذا تسجيل ورا بعض (سؤال + أرقام). لو أي تسجيل ناقص: صوت الموبايل بالجملة كاملة */
-    fun chain(keys: List<String>, fallback: String, prot: Boolean = keys.isNotEmpty() && autoProt(keys[0])) {
-        if (gate("ch:" + keys.joinToString(",")) { chain(keys, fallback, prot) }) return   // v44
+    fun chain(keys: List<String>, fallback: String, prot: Boolean = keys.isNotEmpty() && autoProt(keys[0]), g: Boolean = girl) {
+        if (gate("ch:" + keys.joinToString(",")) { chain(keys, fallback, prot, g) }) return   // v44
         try {
-            val names = keys.map { k -> listOf("v/" + k + (if (girl) "_girl" else "_boy") + ".ogg", "v/$k.ogg").firstOrNull { n -> try { am.openFd(n).close(); true } catch (_: Throwable) { false } } }
-            vgen++; stopQuick(); val g = vgen; if (prot) protGen = g
+            val names = keys.map { k -> listOf("v/" + k + (if (g) "_girl" else "_boy") + ".ogg", "v/$k.ogg").firstOrNull { n -> try { am.openFd(n).close(); true } catch (_: Throwable) { false } } }
+            vgen++; stopQuick(); val gen = vgen; if (prot) protGen = gen
             killMp()   // v44: قبل صوت الموبايل كمان (كان بيتكلم فوق التسجيل)
             if (names.any { it == null }) { if (fallback.isNotBlank()) { ttsAt = SystemClock.uptimeMillis(); Tts.say(fallback) }; return }
             Tts.stop()
@@ -318,13 +321,13 @@ object Snd {
             for (i in ps.indices) {
                 val p = ps[i]
                 p.setOnCompletionListener {
-                    if (g != vgen) { it.release(); return@setOnCompletionListener }
-                    if (i + 1 < ps.size) { mp = ps[i + 1]; try { ps[i + 1].start() } catch (_: Throwable) { chainDone(g) } }
-                    else { if (mp === it) mp = null; chainDone(g) }
+                    if (gen != vgen) { it.release(); return@setOnCompletionListener }
+                    if (i + 1 < ps.size) { mp = ps[i + 1]; try { ps[i + 1].start() } catch (_: Throwable) { chainDone(gen) } }
+                    else { if (mp === it) mp = null; chainDone(gen) }
                     it.release()
                 }
             }
-            chainGen = g; chainPs = ps; mp = ps[0]; ps[0].start()
+            chainGen = gen; chainPs = ps; mp = ps[0]; ps[0].start()
         } catch (_: Throwable) { }
     }
     /** v32: لو فيه جملة متسلسلة (مدح + اسم) لسه شغالة، الصوت ده يستنى لحد ما تخلص بدل ما يقطعها */
@@ -336,7 +339,7 @@ object Snd {
     val PRAISE_OK = intArrayOf(0, 1, 2, 3, 4, 5)
     fun praise() = praiseN(PRAISE_OK.pick())
     /** v29: فيه تسجيل للمفتاح ده؟ (A2R-AUDIO2 أو الأصلي — الاتنين بيتفكّوا في assets/v وقت البناء، الجديد فوق القديم) */
-    fun has(key: String): Boolean = arrayOf("v/" + key + (if (girl) "_girl" else "_boy") + ".ogg", "v/$key.ogg").any { n -> try { am.openFd(n).close(); true } catch (_: Throwable) { false } }
+    fun has(key: String, g: Boolean = girl): Boolean = arrayOf("v/" + key + (if (g) "_girl" else "_boy") + ".ogg", "v/$key.ogg").any { n -> try { am.openFd(n).close(); true } catch (_: Throwable) { false } }
     /** v29: كلمة المدح + اسم الطفل بعدها (لو فيه اسم وله تسجيل) — لو تسجيل الاسم ناقص: المدح بس، من غير أي رسالة */
     // v47: المدح بالدلع (يا بطل/يا بطلة) مش بالاسم كل مرة. الاسم بس لما withName (مناسبة كبيرة).
     // تسجيل الدلع nick_boy/nick_girl لسه مش موجود → المدح لوحده لحد ما يتسجل (في شيت الأصوات).
@@ -2700,7 +2703,7 @@ class MainActivity : Activity() {
         requestWindowFeature(Window.FEATURE_NO_TITLE)
         awake()
         volumeControlStream = AudioManager.STREAM_MUSIC
-        Snd.am = assets; Img.am = assets; Stars.sp = prefs; Snd.girl = prefs.getBoolean("girl", true); Kid.name = prefs.getString("kid_name", "") ?: ""
+        Snd.am = assets; Img.am = assets; Stars.sp = prefs; Av.dir = filesDir; Snd.girl = prefs.getBoolean("girl", true); Kid.name = prefs.getString("kid_name", "") ?: ""
         G.girl = Snd.girl; G.age = prefs.getInt("age", 1)
         Tts.init(this)
         Diag.install(this)
@@ -2808,6 +2811,7 @@ class MainActivity : Activity() {
         val u = data?.data ?: return
         if (rc == Backup.RC_SAVE) Backup.write(this, u) else if (rc == Backup.RC_OPEN) Backup.read(this, u)
         else if (rc == KUpd.RC_PICK) KUpd.picked(this, u)
+        else if (rc == Av.RC_PHOTO) Av.picked(this, u)
     }
     override fun onNewIntent(i: android.content.Intent) { super.onNewIntent(i); setIntent(i); KUpd.onResult(this, i) }
     fun showDiag(t: Throwable?) {
@@ -12576,7 +12580,8 @@ object NV {
         v("dc_again", "حلو! العبي تاني وحاولي تكسري رقمك", "حلو! العب تاني وحاول تكسر رقمك", "تحدي النهارده — خلص من غير ما يكسر رقمه")
         v("dc_full", "خمسة من خمسة! تعالي بكرة لأسئلة جديدة", "خمسة من خمسة! تعالى بكرة لأسئلة جديدة", "تحدي النهارده — جاوب الخمسة صح")
         v("av_go", "اختاري شكلك: الشعر واللون والهدوم", "اختار شكلك: الشعر واللون والهدوم", "أول ما شاشة شكلي تفتح")
-        v("av_ok", "الله! شكلك جميل أوي يا أميرة!", "الله! شكلك جامد أوي يا بطل!", "لما يحفظ شكله — أحمد 2026-12-24: كلام البنت غير الولد (تسجيل av_ok القديم اتشال من ملف الصوت 2، والجديد av_ok_girl/av_ok_boy في شيت الأصوات)")
+        v("av_ok", "الله! شكلك جميل أوي يا أميرة!", "الله! شكلك جامد أوي يا بطل!", "لما يحفظ شكله ومفيش اسم مختار — أحمد 2026-12-24: كلام البنت غير الولد حسب اختيار شكلي نفسه")
+        v("av_ok2", "الله! شكلك جميل أوي", "الله! شكلك جامد أوي", "لما يحفظ شكله وفيه اسم مختار: الجملة دي وبعدها تسجيل الاسم nm_ على طول (من غير يا أميرة/يا بطل الثابتة)")
         v("cert_new", "مبروك! عندك شهادة تقدير جديدة", "مبروك! عندك شهادة تقدير جديدة", "شهادة جديدة اتفتحت في نجومي")
         v("cert_need", "اجمعي نجوم كمان علشان تاخدي شهادة تقدير", "اجمع نجوم كمان علشان تاخد شهادة تقدير", "دوس على الشهادة وهي لسه مقفولة")
     }
@@ -12690,7 +12695,93 @@ object Av {
     fun set(k: String, v: Int) { Stars.sp?.edit()?.putInt(k, v)?.putBoolean("av_on", true)?.apply() }
     /** -1 = زي الطفل (من الإعدادات)، 0 ولد، 1 بنت */
     fun girl(): Boolean { val s = gi("av_sex", -1); return if (s < 0) G.girl else s == 1 }
-    fun draw(c: Canvas, cx: Float, cy: Float, s: Float, girl: Boolean = girl(), hair: Int = gi(if (girl) "av_hair_g" else "av_hair_b", 0), hc: Int = gi("av_hcol", 1), sk: Int = gi("av_skin", 1), sh: Int = gi("av_shirt", if (girl) 0 else 2)) {
+    // أحمد 2026-12-24: أوبشن صورة حقيقية من المعرض بدل الشكل المرسوم.
+    // الصورة بتتصغّر وتتحفظ جوه التطبيق بس (filesDir) — مش بتتبعت ولا بتتشارك، ولو الملف مش موجود بيرجع للمرسوم.
+    const val RC_PHOTO = 4104
+    var dir: File? = null
+    private var photoBmp: Bitmap? = null
+    private var photoStamp = 0L
+    fun photoFile(): File? = dir?.let { File(it, "avatar_photo.jpg") }
+    fun hasPhotoFile(): Boolean = photoFile()?.let { it.exists() && it.length() > 0 } ?: false
+    fun photo(): Bitmap? {
+        if (gi("av_photo", 0) != 1) return null
+        val f = photoFile() ?: return null
+        if (!f.exists() || f.length() == 0L) return null
+        val stamp = f.lastModified() * 31 + f.length()
+        if (photoBmp == null || stamp != photoStamp) { photoBmp = Img.decodeFile(f, 512); photoStamp = stamp }
+        return photoBmp
+    }
+    fun usePhoto(): Boolean = photo() != null
+    fun setPhotoMode(on: Boolean) { set("av_photo", if (on) 1 else 0) }
+    fun savePhoto(b: Bitmap): Boolean {
+        val f = photoFile() ?: return false
+        return try {
+            val tmp = File(f.parentFile, "avatar_photo.tmp.jpg")
+            FileOutputStream(tmp).use { b.compress(Bitmap.CompressFormat.JPEG, 88, it) }
+            if (f.exists()) f.delete()
+            val ok = tmp.renameTo(f)
+            if (ok) { photoBmp = null; photoStamp = 0L; setPhotoMode(true) }
+            ok
+        } catch (_: Throwable) { false }
+    }
+    fun pick(a: MainActivity) {
+        try {
+            val i = android.content.Intent(android.content.Intent.ACTION_GET_CONTENT)
+            i.type = "image/*"; i.addCategory(android.content.Intent.CATEGORY_OPENABLE)
+            @Suppress("DEPRECATION") a.startActivityForResult(android.content.Intent.createChooser(i, "اختار صورة حقيقية"), RC_PHOTO)
+        } catch (_: Throwable) {
+            try {
+                val i = android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT)
+                i.type = "image/*"; i.addCategory(android.content.Intent.CATEGORY_OPENABLE)
+                @Suppress("DEPRECATION") a.startActivityForResult(i, RC_PHOTO)
+            } catch (_: Throwable) { Snd.boop(); a.fx.celebrate("مفيش معرض صور على الموبايل", false, false) }
+        }
+    }
+    fun picked(a: MainActivity, u: android.net.Uri) {
+        Thread {
+            var bmp: Bitmap? = null
+            try {
+                val o = BitmapFactory.Options(); o.inJustDecodeBounds = true
+                a.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, o) }
+                if (o.outWidth > 0 && o.outHeight > 0) {
+                    var s = 1; while (max(o.outWidth, o.outHeight) / (s * 2) >= 1024) s *= 2
+                    val o2 = BitmapFactory.Options(); o2.inSampleSize = s
+                    bmp = a.contentResolver.openInputStream(u)?.use { BitmapFactory.decodeStream(it, null, o2) }
+                    // اتجاه الصورة من الكاميرا (EXIF) — أندرويد ٧+ بيقراه من الـstream
+                    if (bmp != null && Build.VERSION.SDK_INT >= 24) {
+                        val deg = try {
+                            a.contentResolver.openInputStream(u)?.use { ins ->
+                                when (android.media.ExifInterface(ins).getAttributeInt(android.media.ExifInterface.TAG_ORIENTATION, android.media.ExifInterface.ORIENTATION_NORMAL)) {
+                                    android.media.ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                                    android.media.ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                                    android.media.ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                                    else -> 0f
+                                }
+                            } ?: 0f
+                        } catch (_: Throwable) { 0f }
+                        if (deg != 0f) { val m = Matrix(); m.postRotate(deg); bmp = Bitmap.createBitmap(bmp!!, 0, 0, bmp!!.width, bmp!!.height, m, true) }
+                    }
+                    val b = bmp
+                    if (b != null && max(b.width, b.height) > 512) {
+                        val k = 512f / max(b.width, b.height)
+                        bmp = Bitmap.createScaledBitmap(b, max(1, (b.width * k).toInt()), max(1, (b.height * k).toInt()), true)
+                    }
+                }
+            } catch (_: Throwable) { bmp = null }
+            val ok = bmp?.let { savePhoto(it) } ?: false
+            a.runOnUiThread {
+                if (ok) { Snd.ding(); (a.cur as? AvatarScreen)?.sync(); a.cur?.invalidate() }
+                else { Snd.boop(); a.fx.celebrate("معرفناش ناخد الصورة دي، جرّب صورة تانية", false, false) }
+            }
+        }.start()
+    }
+    fun draw(c: Canvas, cx: Float, cy: Float, s: Float, girl: Boolean = girl(), hair: Int = gi(if (girl) "av_hair_g" else "av_hair_b", 0), hc: Int = gi("av_hcol", 1), sk: Int = gi("av_skin", 1), sh: Int = gi("av_shirt", if (girl) 0 else 2), drawnOnly: Boolean = false) {
+        if (!drawnOnly) photo()?.let { b ->
+            val r = s * 0.46f; val py = cy - s * 0.02f
+            ap.style = Paint.Style.FILL; ap.alpha = 255; ap.color = K.WHITE; c.drawCircle(cx, py, r + s * 0.025f, ap)
+            Img.drawCover(c, b, RectF(cx - r, py - r, cx + r, py + r), r, ap)
+            return
+        }
         val hairC = HAIR_C[hc.coerceIn(0, HAIR_C.size - 1)]; val skin = SKIN[sk.coerceIn(0, SKIN.size - 1)]; val shirt = SHIRT[sh.coerceIn(0, SHIRT.size - 1)]
         val u = s; val hx = cx; val hy = cy - u * 0.08f; val hr = u * 0.25f
         ap.style = Paint.Style.FILL
@@ -13516,19 +13607,24 @@ class AvatarScreen(a: MainActivity) : Screen(a) {
     override val keepColors = true
     val prev = RectF()
     val sexB = ArrayList<Btn>(); val hairB = ArrayList<Btn>(); val hcB = ArrayList<Btn>(); val skB = ArrayList<Btn>(); val shB = ArrayList<Btn>()
+    val photoB = ArrayList<Btn>()
     val bDone = Btn(bText("تمام ✓", 0xFF4CC93F.toInt(), 0.4f)) { done() }
     fun hairKey() = if (Av.girl()) "av_hair_g" else "av_hair_b"
     init {
         sexB.add(Btn(bText("بنت", 0xFFFF6FB5.toInt(), 0.4f)) { Av.set("av_sex", 1); sync() }); sexB.add(Btn(bText("ولد", 0xFF3D8BFF.toInt(), 0.4f)) { Av.set("av_sex", 0); sync() })
-        for (i in 0 until 5) { val k = i; hairB.add(Btn({ c, r, b -> box(c, r, K.WHITE, b.sel); c.save(); c.clipRect(r); Av.draw(c, r.centerX(), r.centerY() + r.height() * 0.12f, min(r.width(), r.height()) * 0.95f, hair = k); c.restore() }) { Av.set(hairKey(), k); sync() }) }
-        for (i in Av.HAIR_C.indices) { val k = i; hcB.add(Btn(bSwatch(Av.HAIR_C[i])) { Av.set("av_hcol", k); sync() }) }
-        for (i in Av.SKIN.indices) { val k = i; skB.add(Btn(bSwatch(Av.SKIN[i])) { Av.set("av_skin", k); sync() }) }
-        for (i in Av.SHIRT.indices) { val k = i; shB.add(Btn(bSwatch(Av.SHIRT[i])) { Av.set("av_shirt", k); sync() }) }
-        btns.addAll(sexB); btns.addAll(hairB); btns.addAll(hcB); btns.addAll(skB); btns.addAll(shB); btns.add(bDone)
-        sync(); later(300) { Snd.say("av_go") }
+        // صورة حقيقية من المعرض / الشكل المرسوم — دوسة على الصورة وهي مختارة تفتح المعرض تاني لتغييرها
+        photoB.add(Btn(bText("صورة حقيقية 📷", 0xFF2EC4B6.toInt(), 0.34f)) { if (Av.usePhoto() || !Av.hasPhotoFile()) Av.pick(a) else { Av.setPhotoMode(true); sync() } })
+        photoB.add(Btn(bText("الشكل المرسوم", 0xFFA66CFF.toInt(), 0.34f)) { Av.setPhotoMode(false); sync() })
+        for (i in 0 until 5) { val k = i; hairB.add(Btn({ c, r, b -> box(c, r, K.WHITE, b.sel); c.save(); c.clipRect(r); Av.draw(c, r.centerX(), r.centerY() + r.height() * 0.12f, min(r.width(), r.height()) * 0.95f, hair = k, drawnOnly = true); c.restore() }) { Av.setPhotoMode(false); Av.set(hairKey(), k); sync() }) }
+        for (i in Av.HAIR_C.indices) { val k = i; hcB.add(Btn(bSwatch(Av.HAIR_C[i])) { Av.setPhotoMode(false); Av.set("av_hcol", k); sync() }) }
+        for (i in Av.SKIN.indices) { val k = i; skB.add(Btn(bSwatch(Av.SKIN[i])) { Av.setPhotoMode(false); Av.set("av_skin", k); sync() }) }
+        for (i in Av.SHIRT.indices) { val k = i; shB.add(Btn(bSwatch(Av.SHIRT[i])) { Av.setPhotoMode(false); Av.set("av_shirt", k); sync() }) }
+        btns.addAll(sexB); btns.addAll(photoB); btns.addAll(hairB); btns.addAll(hcB); btns.addAll(skB); btns.addAll(shB); btns.add(bDone)
+        sync(); later(300) { Snd.sayG("av_go", Av.girl(), if (Av.girl()) "اختاري شكلك: الشعر واللون والهدوم" else "اختار شكلك: الشعر واللون والهدوم") }
     }
     fun sync() {
         val g = Av.girl(); sexB[0].sel = g; sexB[1].sel = !g
+        val ph = Av.usePhoto(); photoB[0].sel = ph; photoB[1].sel = !ph
         val h = Av.gi(hairKey(), 0); for (i in hairB.indices) hairB[i].sel = i == h
         val hc = Av.gi("av_hcol", 1); for (i in hcB.indices) hcB[i].sel = i == hc
         val sk = Av.gi("av_skin", 1); for (i in skB.indices) skB[i].sel = i == sk
@@ -13536,10 +13632,11 @@ class AvatarScreen(a: MainActivity) : Screen(a) {
         invalidate()
     }
     override fun layout() {
-        val top = topH + dp(6f); val ph = (H - top) * 0.3f
+        val top = topH + dp(6f); val ph = (H - top) * 0.25f
         prev.set(W * 0.25f, top, W * 0.75f, top + ph)
-        val rest = H - prev.bottom - dp(10f); val rh = rest / 6.2f; var y = prev.bottom + dp(6f)
+        val rest = H - prev.bottom - dp(10f); val rh = rest / 7.2f; var y = prev.bottom + dp(6f)
         row(sexB, y, y + rh * 0.8f, dp(10f), dp(140f)); y += rh
+        row(photoB, y, y + rh * 0.8f, dp(10f), dp(220f)); y += rh
         row(hairB, y, y + rh * 0.95f, dp(6f), rh * 1.1f); y += rh * 1.05f
         row(hcB, y, y + rh * 0.8f, dp(4f), rh * 0.9f); y += rh
         row(skB, y, y + rh * 0.8f, dp(4f), rh * 0.9f); y += rh
@@ -13552,7 +13649,20 @@ class AvatarScreen(a: MainActivity) : Screen(a) {
         Av.draw(c, prev.centerX(), prev.centerY() + prev.height() * 0.02f, prev.height() * 0.85f)
         if (Kid.name.isNotEmpty()) label(c, Kid.name, prev.centerX(), prev.bottom - dp(4f), dp(18f), K.PURPLE_D)
     }
-    fun done() { if (!Av.on()) Av.set("av_sex", Av.gi("av_sex", -1)); Snd.say("av_ok"); a.fx.celebrate(Kid.praise(G.t("حلوة أوي!", "حلو أوي!")), false, false); later(3300) { a.goHome() }   /* v35: av_ok كان بيتقطع */ }
+    fun done() {
+        if (!Av.on()) Av.set("av_sex", Av.gi("av_sex", -1))
+        // أحمد 2026-12-24: الجملة حسب اختيار بنت/ولد في شكلي نفسه (كانت ثابتة على إعدادات الطفل)،
+        // والاسم اللي يتقال هو الاسم المختار في الإعدادات — مش «يا أميرة/يا بطل» ثابتة.
+        val g = Av.girl(); val nm = Kid.name.trim(); val clip = Kid.clip()
+        val base = if (g) "الله! شكلك جميل أوي" else "الله! شكلك جامد أوي"
+        when {
+            nm.isNotEmpty() && clip != null && Snd.has("av_ok2", g) -> Snd.chain(listOf("av_ok2", clip), base + " يا " + nm + "!", true, g)
+            nm.isNotEmpty() && Tts.ready() -> Snd.tts(base + " يا " + nm + "!")
+            else -> Snd.sayG("av_ok", g, base + if (g) " يا أميرة!" else " يا بطل!")
+        }
+        a.fx.celebrate(Kid.praise(if (g) "حلوة أوي!" else "حلو أوي!"), false, false)
+        later(3300) { a.goHome() }   /* v35: av_ok كان بيتقطع */
+    }
 }
 
 // ====================== شهادة التقدير ======================
