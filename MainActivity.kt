@@ -284,14 +284,7 @@ object Snd {
     }
     private fun stopQuick() { if (qStream != 0) { try { pool?.stop(qStream) } catch (_: Throwable) { }; qStream = 0 }; quickEnd = 0L }
     fun say(key: String, prot: Boolean = autoProt(key)) {
-        // أحمد 2026-12-24: تسجيل اسم لعبة «عصير الفواكه» نطقه مش مظبوط («أصير») —
-        // الاسم بيتقال بصوت الموبايل لحد ما يتسجل من جديد، والتسجيل اتشال من ملف الصوت 2
-        if (key == "t_juice") { tts("عصير الفواكه"); return }
-        // أحمد 2026-12-24: أسماء ألعاب سنتين اتغيرت (من غير «كبيرة/صغيرة») والتسجيل القديم بيقول الاسم القديم —
-        // الاسم الجديد بصوت الموبايل لحد ما يتسجل من جديد (في شيت الأصوات)
-        when (key) { "t_todcolor" -> { tts("الألوان"); return }; "t_todanimal" -> { tts("الحيوانات"); return }
-            "t_todfruit" -> { tts("الفاكهة"); return }; "t_todshape" -> { tts("الأشكال"); return }
-            "t_todmusic" -> { tts("الموسيقى"); return } }
+        // أحمد 2026-12-24: اسم «عصير الفواكه» وأسماء ألعاب سنتين الجديدة اتسجلت بصوته واتركّبت في ملف الصوت 2 — بتتقال بالتسجيل زي باقي الألعاب
         if (gate(key) { say(key, prot) }) return   // v44
         vgen++; stopQuick(); if (prot) protGen = vgen
         try {
@@ -5836,6 +5829,7 @@ class NewQuiz(a: MainActivity, val kind: Int) : Quiz(a) {
     override val qFrac = 0.34f
     val PICS = listOf("apple", "banana", "strawberry", "cat", "dog", "duck", "rabbit", "sun", "moon", "star", "tree", "flower", "butterfly", "fish", "bird", "car", "house", "ball")
     var target = "apple"; var cnt = 3; var num = 5; var ans = 0; var qText = ""
+    var dbl = true   // ضعف ولا نص (kind=5) — علشان تسجيل السؤال الصح
     var wordI = 0
     val chS = Array(3) { "" }; val chN = IntArray(3)
     fun opts3(right: Int, wrong: List<Int>) {
@@ -5859,9 +5853,9 @@ class NewQuiz(a: MainActivity, val kind: Int) : Quiz(a) {
                 while (set.size < 3) set.add(11 + rndi(mx - 10))
                 val l = set.toList().shuffled(RND); for (i in 0 until 3) chN[i] = l[i]
                 good = l.indexOf(l.max()); ans = l.max(); qText = "إيه أكبر عدد؟" }
-            5 -> { if (rndi(2) == 0) { num = 2 + rndi(19); opts3(num * 2, listOf(num * 2 + 2, num * 2 - 2, num + 2))
+            5 -> { if (rndi(2) == 0) { dbl = true; num = 2 + rndi(19); opts3(num * 2, listOf(num * 2 + 2, num * 2 - 2, num + 2))
                     qText = "إيه ضعف العدد " + num + "؟" }
-                else { num = (2 + rndi(19)) * 2; opts3(num / 2, listOf(num / 2 + 1, num / 2 - 1, num / 2 + 2))
+                else { dbl = false; num = (2 + rndi(19)) * 2; opts3(num / 2, listOf(num / 2 + 1, num / 2 - 1, num / 2 + 2))
                     qText = "إيه نص العدد " + num + "؟" } }
             else -> { val op = rndi(3); var x = 0; var y = 0
                 when (op) { 0 -> { x = 3 + rndi(48); y = 2 + rndi(38); ans = x + y; qText = x.toString() + " زائد " + y + " يساوي كام؟" }
@@ -5870,7 +5864,9 @@ class NewQuiz(a: MainActivity, val kind: Int) : Quiz(a) {
                 opts3(ans, listOf(ans + 1, ans - 1, ans + 10, ans - 10, ans + 2)) }
         }
     }
-    override fun ask() = Snd.tts(qText)
+    // أحمد 2026-12-24: سؤال اللعبة بتسجيله (q_*)، والعدد/الكلمة باينين على الشاشة؛ لو التسجيل ناقص: صوت الموبايل بالنص الكامل
+    val qKey: String get() = when (kind) { 0 -> "q_samepic"; 1 -> "q_countpics"; 2 -> "q_beforenum"; 3 -> "q_lastletter"; 4 -> "q_biggestnum"; 5 -> if (dbl) "q_double" else "q_half"; else -> "q_mixmath" }
+    override fun ask() { if (Snd.has(qKey)) Snd.say(qKey) else Snd.tts(qText) }
     override fun nameRight(): String = if (kind == 0) "o_" + target else ""
     override fun drawQ(c: Canvas, r: RectF) {
         when (kind) {
@@ -11437,6 +11433,10 @@ object Tts {
         KEYS["t_samepic"] = { "فين زيها؟" }; KEYS["t_countpics"] = { "عدّ الصور" }; KEYS["t_beforenum"] = { "العدد اللي قبل" }
         KEYS["t_lastletter"] = { "آخر حرف" }; KEYS["t_biggestnum"] = { "أكبر عدد" }; KEYS["t_doublehalf"] = { "ضعف ونص" }
         KEYS["t_mixmath"] = { "حساب مختلط" }
+        KEYS["q_samepic"] = { "فين الصورة اللي زي دي؟" }; KEYS["q_countpics"] = { "عدّ الصور، دول كام؟" }
+        KEYS["q_beforenum"] = { "إيه العدد اللي قبل؟" }; KEYS["q_lastletter"] = { "إيه آخر حرف في الكلمة؟" }
+        KEYS["q_biggestnum"] = { "إيه أكبر عدد؟" }; KEYS["q_double"] = { "إيه ضعف العدد؟" }
+        KEYS["q_half"] = { "إيه نص العدد؟" }; KEYS["q_mixmath"] = { "يساوي كام؟" }
         KEYS["tod_found"] = { "لقيناه!" }   // v56: احتياطي بس لو مفيش تسجيل (التسجيل بيكسب دايماً في Snd.say) — كان ساكت
 
     }
