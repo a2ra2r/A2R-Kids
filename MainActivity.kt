@@ -284,6 +284,9 @@ object Snd {
     }
     private fun stopQuick() { if (qStream != 0) { try { pool?.stop(qStream) } catch (_: Throwable) { }; qStream = 0 }; quickEnd = 0L }
     fun say(key: String, prot: Boolean = autoProt(key)) {
+        // أحمد 2026-12-24: تسجيل اسم لعبة «عصير الفواكه» نطقه مش مظبوط («أصير») —
+        // الاسم بيتقال بصوت الموبايل لحد ما يتسجل من جديد، والتسجيل اتشال من ملف الصوت 2
+        if (key == "t_juice") { tts("عصير الفواكه"); return }
         if (gate(key) { say(key, prot) }) return   // v44
         vgen++; stopQuick(); if (prot) protGen = vgen
         try {
@@ -346,7 +349,9 @@ object Snd {
         if (nk != null) chain(listOf("p$i", nk), "", true) else say("p$i", true)
     }
     /** v49: تنويع المدح — 0: يا بطل/بطلة، 1: يا شاطر/شطورة، 2: شاطر/شاطرة يا <الاسم>.
-        التسجيل الناقص = مدح لوحده من غير دلع غلط. */
+        التسجيل الناقص = مدح لوحده من غير دلع غلط.
+        أحمد 2026-12-24: كانت بتتقال «شاطرة يا يا فرح» — تسجيل shater كان «شاطرة يا»
+        وتسجيل الاسم nm_ بيبدأ بـ«يا» أصلًا، فاتقصت «يا» من آخر shater_boy/girl في ملف الصوت 2. */
     fun praiseForm(i: Int, form: Int) {
         if (!has("p$i")) { say("p$i", true); return }
         val nk = when (form) {
@@ -1590,13 +1595,14 @@ class JuiceGame(a: MainActivity) : Screen(a) {
         made.clear(); won = false; round++; invalidate()
         later(500) { sayOrder() }
     }
-    // v41: الطلب كله بيتقال (الفاكهتين ورا بعض) — لو بابا أحمد سجّل jc_<أولى>_<تانية> («تفاح وموز») بيتقال هو، غير كده الاسمين ورا بعض
+    // v41: الطلب كله بيتقال — تسجيلات jc_<أولى>_<تانية> فيها «عصير تفاح وموز» كاملة،
+    // فبتتقال لوحدها (كان بيتحط قبلها f_juice فتتقال «عصير» مرتين). من غيرها: «عصير» + الاسمين
     val FAR = arrayOf("تفاح", "موز", "فراولة")
     fun sayOrder() {
         if (order.size < 2) return
         val jk = "jc_" + FK[order[0]] + "_" + FK[order[1]]
         val fb = "عصير " + FAR[order[0]] + " و" + FAR[order[1]]
-        if (Snd.has(jk)) Snd.chain(listOf("f_juice", jk), fb) else Snd.chain(listOf("f_juice", "o_" + FK[order[0]], "o_" + FK[order[1]]), fb)
+        if (Snd.has(jk)) Snd.say(jk) else Snd.chain(listOf("f_juice", "o_" + FK[order[0]], "o_" + FK[order[1]]), fb)
     }
     fun pic(c: Canvas, r: RectF, k: String, col: Int) {
         box(c, r, col)
