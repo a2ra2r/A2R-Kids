@@ -9262,8 +9262,11 @@ object Kid {
     private fun load(): List<Pair<String, N>> {
         list?.let { return it }
         val out = ArrayList<Pair<String, N>>()
-        // سيليا: الاسم معروف في البرنامج من دلوقتي، وصوته (nm_celia / hi_celia) بييجي مع التسجيلات
-        val celia = N("celia", "سيليا", true); out.add(Pair(norm("سيليا"), celia)); out.add(Pair(norm("Celia"), celia))
+        // سيليا وكيان وكوكي: الأسماء معروفة في البرنامج من دلوقتي، وصوتها (nm_ / hi_) بييجي مع التسجيلات
+        for ((id, nm, v) in arrayOf(Triple("celia", "سيليا", "Celia"), Triple("kian", "كيان", "Kian"), Triple("koki", "كوكي", "Koki"))) {
+            val n = N(id, nm, true); out.add(Pair(norm(nm), n)); out.add(Pair(norm(v), n))
+        }
+        out.add(Pair(norm("Kouki"), N("koki", "كوكي", true)))
         for (fn in arrayOf("names.tsv", "v/names.tsv")) {
             try {
                 Snd.am.open(fn).bufferedReader(Charsets.UTF_8).useLines { ls -> ls.forEach { l ->
@@ -9279,7 +9282,8 @@ object Kid {
     /** الاسم المكتوب متسجّل صوت؟ (ولازم ملف الصوت nm_<id> يكون موجود فعلاً) */
     fun match(): N? {
         val k = norm(name); if (k == mKey) return mVal
-        val n = if (k.isEmpty()) null else load().firstOrNull { it.first == k }?.second?.takeIf { Snd.has("nm_" + it.id) }
+        // أحمد 2026-12-24: أسامي الأولاد بصوت الراجل = تسجيل nm_<id>_boy، وبيتلقط حتى لو اختيار شكلي ولد وإعدادات الطفل بنت
+        val n = if (k.isEmpty()) null else load().firstOrNull { it.first == k }?.second?.takeIf { Snd.has("nm_" + it.id, true) || Snd.has("nm_" + it.id, false) }
         mKey = k; mVal = n; return n
     }
     fun clip(): String? = match()?.let { "nm_" + it.id }
@@ -9292,15 +9296,16 @@ object Kid {
     /** ترحيب أول ما البرنامج يفتح: «أهلًا» + الاسم — بس لو الاتنين متسجّلين، وإلا سكوت */
     fun greet() {
         val m = match() ?: return
-        if (Snd.has("hi_" + m.id)) Snd.say("hi_" + m.id) else if (Snd.has("hi")) Snd.chain(listOf("hi", "nm_" + m.id), "")
+        val g = m.girl ?: Snd.girl   // الولد: hi_<id>_boy / nm_<id>_boy بصوت الراجل لو متسجلين
+        if (Snd.has("hi_" + m.id, g)) Snd.sayG("hi_" + m.id, g) else if (Snd.has("hi")) Snd.chain(listOf("hi", "nm_" + m.id), "", true, g)
     }
-    fun note(): String? = if (name.isBlank()) null else if (norm(name) == norm("سيليا") && match() == null) "اسم سيليا اتضاف، وصوته هييجي مع التسجيلات" else if (match() == null) "الاسم ده مش متسجّل صوت، ابعته يتضاف في تحديث" else null
+    fun note(): String? = if (name.isBlank() || match() != null) null else if (norm(name) in setOf(norm("سيليا"), norm("كيان"), norm("كوكي"))) "الاسم اتضاف، وصوته هييجي مع التسجيلات" else "الاسم ده مش متسجّل صوت، ابعته يتضاف في تحديث"
     fun edit(a: MainActivity, done: () -> Unit) {
         try {
             val et = android.widget.EditText(a); et.setText(name); et.setSingleLine(); et.hint = "مثلاً: فرح"; et.setSelection(et.text.length)
             android.app.AlertDialog.Builder(a).setTitle("اسم الطفل").setView(et).setPositiveButton("حفظ") { _, _ ->
                 name = et.text.toString().trim().take(20); val e = a.prefs.edit().putString("kid_name", name)
-                val m = match(); val g = m?.girl ?: if (norm(name) == norm("سيليا")) true else null
+                val m = match(); val g = m?.girl ?: load().firstOrNull { it.first == norm(name) }?.second?.girl
                 if (g != null) { e.putBoolean("girl", g); Snd.girl = g; G.girl = g }
                 e.apply(); Snd.pop(); done(); if (m != null) a.root.postDelayed({ greet() }, 300)
             }.setNegativeButton("إلغاء", null).create().show()
@@ -13663,7 +13668,14 @@ class AvatarScreen(a: MainActivity) : Screen(a) {
             else -> Snd.sayG("av_ok", g, base + if (g) " يا أميرة!" else " يا بطل!")
         }
         a.fx.celebrate(Kid.praise(if (g) "حلوة أوي!" else "حلو أوي!"), false, false)
-        later(3300) { a.goHome() }   /* v35: av_ok كان بيتقطع */
+        // أحمد 2026-12-24: كان بيخرج قبل ما يكمّل نطق الاسم (الجملة + الاسم أطول من ٣.٣ ثانية)
+        // دلوقتي بيستنى لحد ما الكلام يخلص خالص وبعدين يخرج، بحد أقصى ١٥ ثانية
+        fun exitWhenDone(waited: Long) {
+            if (waited >= 3300 && !Snd.busy()) later(350) { a.goHome() }
+            else if (waited >= 15000) a.goHome()
+            else later(250) { exitWhenDone(waited + 250) }
+        }
+        exitWhenDone(0)
     }
 }
 
