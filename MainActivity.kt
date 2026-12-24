@@ -287,6 +287,11 @@ object Snd {
         // أحمد 2026-12-24: تسجيل اسم لعبة «عصير الفواكه» نطقه مش مظبوط («أصير») —
         // الاسم بيتقال بصوت الموبايل لحد ما يتسجل من جديد، والتسجيل اتشال من ملف الصوت 2
         if (key == "t_juice") { tts("عصير الفواكه"); return }
+        // أحمد 2026-12-24: أسماء ألعاب سنتين اتغيرت (من غير «كبيرة/صغيرة») والتسجيل القديم بيقول الاسم القديم —
+        // الاسم الجديد بصوت الموبايل لحد ما يتسجل من جديد (في شيت الأصوات)
+        when (key) { "t_todcolor" -> { tts("الألوان"); return }; "t_todanimal" -> { tts("الحيوانات"); return }
+            "t_todfruit" -> { tts("الفاكهة"); return }; "t_todshape" -> { tts("الأشكال"); return }
+            "t_todmusic" -> { tts("الموسيقى"); return } }
         if (gate(key) { say(key, prot) }) return   // v44
         vgen++; stopQuick(); if (prot) protGen = vgen
         try {
@@ -1573,7 +1578,7 @@ class LudoGame(a: MainActivity) : Screen(a) {
 // ---------- عصير الفواكه ----------
 class JuiceGame(a: MainActivity) : Screen(a) {
     override val keepColors = true   // v29: ألوان اللعبة ليها معنى — متتغيرش في شكل الولد
-    override val title = "عصير الفواكه"
+    override val title = "عصير الفواكه"; override val titleKey = "t_juice"   // أحمد 2026-12-24: زرار السماعة زي باقي الألعاب (كان ناقص)
     val FK = arrayOf("apple", "banana", "strawberry")
     val FC = intArrayOf(0xFFFF5A5F.toInt(), 0xFFFFC83D.toInt(), 0xFFFF6FB5.toInt())
     val order = ArrayList<Int>(); val made = ArrayList<Int>()
@@ -2844,7 +2849,7 @@ class MainActivity : Activity() {
 
 // ====================== الشاشة الرئيسية ======================
 // الألعاب التعليمية الأول، وبعدهم قسم الحركة واللعب
-val EDU_KEYS = setOf("t_color", "t_cbn", "t_letters", "t_traceen", "t_tracenum", "t_letters_twin", "t_abcpop", "t_count", "t_oddeven", "t_numgap", "t_countdown", "t_sort", "t_lp", "t_sum", "t_sub", "t_shapes", "t_mixlab", "t_english", "t_bigsmall", "t_first", "t_forms", "t_fruitcol", "t_mix", "t_more", "t_bigger", "t_numorder", "t_sound", "t_lettergap", "t_wordpic", "t_colshapes", "t_ennum", "t_enabc", "t_nextnum", "t_lorder", "t_mult", "t_math20", "t_spell", "t_quizshow", "t_daily", "t_train", "t_bubblenum", "t_money", "t_fraction", "t_safety", "t_recycle", "t_planets", "t_opposites", "t_flipcards", "t_mystery", "t_wheel", "t_fishletters", "t_island", "t_qrev")
+val EDU_KEYS = setOf("t_countpics", "t_beforenum", "t_lastletter", "t_biggestnum", "t_doublehalf", "t_mixmath", "t_color", "t_cbn", "t_letters", "t_traceen", "t_tracenum", "t_letters_twin", "t_abcpop", "t_count", "t_oddeven", "t_numgap", "t_countdown", "t_sort", "t_lp", "t_sum", "t_sub", "t_shapes", "t_mixlab", "t_english", "t_bigsmall", "t_first", "t_forms", "t_fruitcol", "t_mix", "t_more", "t_bigger", "t_numorder", "t_sound", "t_lettergap", "t_wordpic", "t_colshapes", "t_ennum", "t_enabc", "t_nextnum", "t_lorder", "t_mult", "t_math20", "t_spell", "t_quizshow", "t_daily", "t_train", "t_bubblenum", "t_money", "t_fraction", "t_safety", "t_recycle", "t_planets", "t_opposites", "t_flipcards", "t_mystery", "t_wheel", "t_fishletters", "t_island", "t_qrev")
 fun isEdu(k: String) = EDU_KEYS.contains(k)
 
 class Home(a: MainActivity) : Screen(a) {
@@ -2994,17 +2999,27 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("رحلة الجزيرة", "t_island", "", 0xFF2E9E6B.toInt(), minAge = 1) { IslandG(it) },
         Tile("مراجعة القرآن", "t_qrev", "", 0xFF2E7FA8.toInt(), minAge = 1) { QuranRevG(it) },
         // سنتين: ألعاب لمس كبيرة، من غير غلط ولا خسارة
-        Tile("ألوان كبيرة", "t_todcolor", "🎨", 0xFFFF5C8A.toInt()) { TodGame(it, 0) },
-        Tile("حيوانات كبيرة", "t_todanimal", "🐮", 0xFFFFB067.toInt()) { TodGame(it, 1) },
-        Tile("فاكهة كبيرة", "t_todfruit", "🍎", 0xFFFF7A7A.toInt()) { TodGame(it, 2) },
-        Tile("أشكال كبيرة", "t_todshape", "⭐", 0xFF8E7CFF.toInt()) { TodGame(it, 3) },
+        Tile("الألوان", "t_todcolor", "🎨", 0xFFFF5C8A.toInt()) { TodGame(it, 0) },
+        Tile("الحيوانات", "t_todanimal", "🐮", 0xFFFFB067.toInt()) { TodGame(it, 1) },
+        Tile("الفاكهة", "t_todfruit", "🍎", 0xFFFF7A7A.toInt()) { TodGame(it, 2) },
+        Tile("الأشكال", "t_todshape", "⭐", 0xFF8E7CFF.toInt()) { TodGame(it, 3) },
         Tile("واحد اتنين", "t_todnum", "🔢", 0xFF2EC4B6.toInt()) { TodGame(it, 4) },
         Tile("فين الحيوان؟", "t_todpeek", "🙈", 0xFF4CAF50.toInt()) { TodGame(it, 5) },
-        Tile("موسيقى صغيرة", "t_todmusic", "🎹", 0xFF9B7BFF.toInt()) { TodGame(it, 6) },
+        Tile("الموسيقى", "t_todmusic", "🎹", 0xFF9B7BFF.toInt()) { TodGame(it, 6) },
         Tile("عيني وبُقي", "t_todbody", "👧", 0xFFFF9EC7.toInt(), boyIcon = "🧒") { TodGame(it, 7) },
+        Tile("الطبيعة", "t_todnature", "🌳", 0xFF7BD148.toInt()) { TodGame(it, 8) },
+        Tile("حيوانات أكتر", "t_todanimal2", "🦒", 0xFFFFA94D.toInt()) { TodGame(it, 9) },
+        // ألعاب جديدة لكل الأعمار (أحمد 2026-12-24): ٣-٤ / ٥ / ٧-٨
+        Tile("فين زيها؟", "t_samepic", "🖼️", 0xFF4DD6B0.toInt()) { NewQuiz(it, 0) },
+        Tile("عدّ الصور", "t_countpics", "🍎", 0xFFFF7A7A.toInt(), bname = "عدّ الصور") { NewQuiz(it, 1) },
+        Tile("العدد اللي قبل", "t_beforenum", "🔢", 0xFF6FA8FF.toInt(), minAge = 1) { NewQuiz(it, 2) },
+        Tile("آخر حرف", "t_lastletter", "🔤", 0xFFFF7EB9.toInt(), minAge = 1) { NewQuiz(it, 3) },
+        Tile("أكبر عدد", "t_biggestnum", "🏆", 0xFFFFC83D.toInt(), minAge = 2) { NewQuiz(it, 4) },
+        Tile("ضعف ونص", "t_doublehalf", "✌️", 0xFF2EC4B6.toInt(), minAge = 2) { NewQuiz(it, 5) },
+        Tile("حساب مختلط", "t_mixmath", "🧮", 0xFFE0702E.toInt(), minAge = 2) { NewQuiz(it, 6) },
         Tile("نجومي", "t_stars", "⭐", 0xFFFFC83D.toInt()) { StarsScreen(it) }
     )
-    val TOD_KEYS = setOf("t_todcolor", "t_todanimal", "t_todfruit", "t_todshape", "t_todnum", "t_todpeek", "t_todmusic", "t_todbody")
+    val TOD_KEYS = setOf("t_todcolor", "t_todanimal", "t_todfruit", "t_todshape", "t_todnum", "t_todpeek", "t_todmusic", "t_todbody", "t_todnature", "t_todanimal2")
     // سنتين: الألعاب الجديدة + ألعاب لمس هادية من القديم بس، مش كل ألعاب ٣-٤
     val TOD_OK = TOD_KEYS + setOf("t_balloons", "t_bubbles", "t_animals", "t_piano", "t_board", "t_color", "t_feed", "t_body", "t_wash", "t_juice", "t_stars")
     fun allShown(): List<Tile> = if (G.toddler()) tiles.filter { TOD_OK.contains(it.key) && !(it.girlOnly && !G.girl) }
@@ -3046,7 +3061,8 @@ class Home(a: MainActivity) : Screen(a) {
     }
     // قسم «جديد»: بيظهر بس لو فيه ألعاب جديدة لسه ما اتفتحتش مرتين، وبيختفي لوحده لما تخلص، ويرجع يظهر لو اتضافت ألعاب جديدة
     fun hasNew(): Boolean = allShown().any { Fresh.isNew(it.key) }
-    fun houses(): List<Int> = if (hasNew()) arrayListOf(5, 0, 1, 7, 2, 3, 4) else arrayListOf(0, 1, 7, 2, 3, 4)
+    fun houses(): List<Int> { val all = allShown(); val base = if (hasNew()) arrayListOf(5, 0, 1, 7, 2, 3, 4) else arrayListOf(0, 1, 7, 2, 3, 4)
+        return base.filter { secI -> secI == 5 || all.any { secOf(it.key) == secI } } }   // أحمد 2026-12-24: القسم اللي هيظهر فاضي يختفي
     var hList: List<Int> = emptyList(); val hRects = ArrayList<RectF>(); val backR = RectF()
     /** v28: أول دوسة على اللعبة بتقول اسمها وتكبّرها، والدوسة التانية بتفتحها */
     var selI = -1
@@ -3117,7 +3133,7 @@ class Home(a: MainActivity) : Screen(a) {
     )
     // v39: آخر دفعة ألعاب انضافت — بتظهر الأول جوه كل بيت (وفي «جديد» والبحث) بترتيب إضافتها، وبعدها الباقي بالترتيب القديم.
     // مش مربوطة بعلامة «جديد». في كل إصدار جديد: استبدل القايمة دي بالألعاب اللي اتضافت فيه.
-    val LATEST_KEYS = listOf("t_todcolor", "t_todanimal", "t_todfruit", "t_todshape", "t_todnum", "t_todpeek", "t_todmusic", "t_todbody")
+    val LATEST_KEYS = listOf("t_todnature", "t_todanimal2", "t_samepic", "t_countpics", "t_beforenum", "t_lastletter", "t_biggestnum", "t_doublehalf", "t_mixmath")
     fun latestRank(k: String): Int { val i = LATEST_KEYS.indexOf(k); return if (i < 0) 1000 else i }
     val STORY_KEYS = setOf("t_stories", "t_qstories", "t_pstories", "t_mstories")
     val ORD: Map<String, Int> by lazy { (EDU_ORDER.asList() + FUN_ORDER.asList()).withIndex().associate { it.value to it.index } }
@@ -3131,7 +3147,7 @@ class Home(a: MainActivity) : Screen(a) {
     }
     init {
         Fresh.sync(tiles.map { it.key }, LATEST_KEYS, a.prefs.getBoolean("started", false))
-        if (a.homeSec == 5 && !hasNew()) a.homeSec = -1
+        if (a.homeSec >= 0 && a.homeSec != 6 && shownList().isEmpty()) a.homeSec = -1   // قسم بقى فاضي (تغيير السن) — ارجع للبيوت
     }
     fun drawHouse(c: Canvas, r: RectF, hs: House, down: Boolean) {
         if (down) { c.save(); c.scale(0.95f, 0.95f, r.centerX(), r.centerY()) }
@@ -5686,38 +5702,62 @@ class PopIt(a: MainActivity) : Screen(a) {
 
 // ====================== سنتين: ألعاب لمس كبيرة (من غير غلط ولا خسارة) ======================
 class TodGame(a: MainActivity, val kind: Int) : Screen(a) {
-    override val title: String get() = arrayOf("ألوان كبيرة", "حيوانات كبيرة", "فاكهة كبيرة", "أشكال كبيرة", "واحد اتنين", "فين الحيوان؟", "موسيقى صغيرة", "عيني وبُقي")[kind]
-    override val titleKey: String get() = arrayOf("t_todcolor", "t_todanimal", "t_todfruit", "t_todshape", "t_todnum", "t_todpeek", "t_todmusic", "t_todbody")[kind]
-    val qKey: String get() = arrayOf("todcolor_q", "todanimal_q", "todfruit_q", "todshape_q", "todnum_q", "todpeek_q", "todmusic_q", "todbody_q")[kind]
+    override val title: String get() = arrayOf("الألوان", "الحيوانات", "الفاكهة", "الأشكال", "واحد اتنين", "فين الحيوان؟", "الموسيقى", "عيني وبُقي", "الطبيعة", "حيوانات أكتر")[kind]
+    override val titleKey: String get() = arrayOf("t_todcolor", "t_todanimal", "t_todfruit", "t_todshape", "t_todnum", "t_todpeek", "t_todmusic", "t_todbody", "t_todnature", "t_todanimal2")[kind]
+    val qKey: String get() = arrayOf("todcolor_q", "todanimal_q", "todfruit_q", "todshape_q", "todnum_q", "todpeek_q", "todmusic_q", "todbody_q", "todnature_q", "todanimal2_q")[kind]
     // كل عنصر: الاسم المكتوب، مفتاح الصوت، اللون، صورة (أو فاضية)، شكل Sh (أو -1)، إيموجي (أو فاضي)
     class It(val label: String, val key: String, val col: Int, val photo: String = "", val shape: Int = -1, val emoji: String = "")
     val items: List<It> = when (kind) {
+        // أحمد 2026-12-24: العناصر بقت ٨ في كل لعبة (كانت ٤) — الصور حقيقية والأسماء متسجلة إلا اللي في شيت الأصوات
         0 -> listOf(It("أحمر", "c_red", 0xFFFF3B5C.toInt()), It("أزرق", "c_blue", 0xFF3D8BFF.toInt()),
-            It("أصفر", "c_yellow", 0xFFFFD43B.toInt()), It("أخضر", "c_green", 0xFF4CC93F.toInt()))
+            It("أصفر", "c_yellow", 0xFFFFD43B.toInt()), It("أخضر", "c_green", 0xFF4CC93F.toInt()),
+            It("بمبي", "c_pink", 0xFFFF8AD8.toInt()), It("بنفسجي", "c_purple", 0xFF8E5CFF.toInt()),
+            It("برتقاني", "c_orange", 0xFFFF8A3D.toInt()), It("أسود", "c_black", 0xFF333340.toInt()))
         1 -> listOf(It("قطة", "o_cat", 0xFFFFB067.toInt(), "cat"), It("كلب", "o_dog", 0xFF8E7CFF.toInt(), "dog"),
-            It("بطة", "o_duck", 0xFFFFD43B.toInt(), "duck"), It("أرنب", "o_rabbit", 0xFFFF8AD8.toInt(), "rabbit"))
+            It("بطة", "o_duck", 0xFFFFD43B.toInt(), "duck"), It("أرنب", "o_rabbit", 0xFFFF8AD8.toInt(), "rabbit"),
+            It("بقرة", "o_cow", 0xFFFFF1DE.toInt(), "cow"), It("خروف", "o_sheep", 0xFFE9DDFF.toInt(), "sheep"),
+            It("حصان", "o_horse", 0xFFFFC83D.toInt(), "horse"), It("أسد", "o_lion", 0xFFFF8A3D.toInt(), "lion"))
         2 -> listOf(It("تفاحة", "o_apple", 0xFFFF7A7A.toInt(), "apple"), It("موزة", "o_banana", 0xFFFFD43B.toInt(), "banana"),
-            It("فراولة", "o_strawberry", 0xFFFF5C8A.toInt(), "strawberry"), It("وردة", "o_flower", 0xFFFF8AD8.toInt(), "flower"))
+            It("فراولة", "o_strawberry", 0xFFFF5C8A.toInt(), "strawberry"), It("برتقالة", "o_orange", 0xFFFF8A3D.toInt(), "orange"),
+            It("عنب", "o_grapes", 0xFF8E5CFF.toInt(), "grapes"), It("ليمونة", "o_lemon", 0xFFFFE45C.toInt(), "lemon"),
+            It("رمانة", "o_pomegranate", 0xFFE53935.toInt(), "pomegranate"), It("كريز", "o_cherry", 0xFFC62828.toInt(), "tp_cherry"))
         3 -> listOf(It("دايرة", "tod_circle", 0xFFFF5C8A.toInt(), shape = Sh.CIRCLE), It("مربع", "tod_square", 0xFF3D8BFF.toInt(), shape = Sh.SQUARE),
-            It("مثلث", "tod_triangle", 0xFF4CC93F.toInt(), shape = Sh.TRIANGLE), It("قلب", "tod_heart", 0xFFFF3B5C.toInt(), shape = Sh.HEART))
+            It("مثلث", "tod_triangle", 0xFF4CC93F.toInt(), shape = Sh.TRIANGLE), It("قلب", "tod_heart", 0xFFFF3B5C.toInt(), shape = Sh.HEART),
+            It("نجمة", "tod_star", 0xFFFFC83D.toInt(), shape = Sh.STAR), It("قمر", "tod_moon", 0xFF8E7CFF.toInt(), shape = Sh.MOON),
+            It("معيّن", "tod_diamond", 0xFF2EC4B6.toInt(), shape = Sh.DIAMOND), It("وردة", "tod_flower", 0xFFFF8AD8.toInt(), shape = Sh.FLOWER))
         4 -> listOf(It("1", "n1", 0xFFFF5C8A.toInt()), It("2", "n2", 0xFF3D8BFF.toInt()),
-            It("3", "n3", 0xFF4CC93F.toInt()), It("4", "n4", 0xFFFF8A3D.toInt()))
-        6 -> listOf(It("", "", 0xFFFF5C8A.toInt(), shape = Sh.STAR), It("", "", 0xFFFFC83D.toInt(), shape = Sh.STAR),
-            It("", "", 0xFF2EC4B6.toInt(), shape = Sh.STAR), It("", "", 0xFF8E7CFF.toInt(), shape = Sh.STAR))
+            It("3", "n3", 0xFF4CC93F.toInt()), It("4", "n4", 0xFFFF8A3D.toInt()),
+            It("5", "n5", 0xFF2EC4B6.toInt()), It("6", "n6", 0xFF3D8BFF.toInt()),
+            It("7", "n7", 0xFF8E5CFF.toInt()), It("8", "n8", 0xFFE84A5F.toInt()))
+        6 -> listOf(It("", "", 0xFFFF5C8A.toInt(), shape = Sh.STAR), It("", "", 0xFFFF8A3D.toInt(), shape = Sh.STAR),
+            It("", "", 0xFFFFC83D.toInt(), shape = Sh.STAR), It("", "", 0xFF4CC93F.toInt(), shape = Sh.STAR),
+            It("", "", 0xFF2EC4B6.toInt(), shape = Sh.STAR), It("", "", 0xFF3D8BFF.toInt(), shape = Sh.STAR),
+            It("", "", 0xFF8E5CFF.toInt(), shape = Sh.STAR), It("", "", 0xFFFF8AD8.toInt(), shape = Sh.STAR))
         7 -> listOf(It("عين", "b_eye", 0xFFFFE3F1.toInt(), emoji = "👁️"), It("مناخير", "b_nose", 0xFFFFE3F1.toInt(), emoji = "👃"),
-            It("بُق", "b_mouth", 0xFFFFE3F1.toInt(), emoji = "👄"), It("ودن", "b_ear", 0xFFFFE3F1.toInt(), emoji = "👂"))
+            It("بُق", "b_mouth", 0xFFFFE3F1.toInt(), emoji = "👄"), It("ودن", "b_ear", 0xFFFFE3F1.toInt(), emoji = "👂"),
+            It("إيد", "b_hand", 0xFFFFE3F1.toInt(), emoji = "✋"), It("رجل", "b_foot", 0xFFFFE3F1.toInt(), emoji = "🦶"),
+            It("شعر", "b_hair", 0xFFFFE3F1.toInt(), emoji = "💇"), It("راس", "b_head", 0xFFFFE3F1.toInt(), emoji = "🧒"))
+        8 -> listOf(It("شمس", "o_sun", 0xFFFFC83D.toInt(), "sun"), It("قمر", "o_moon", 0xFF8E7CFF.toInt(), "moon"),
+            It("نجمة", "o_star", 0xFFFFD43B.toInt(), "star"), It("شجرة", "o_tree", 0xFF7BD148.toInt(), "tree"),
+            It("وردة", "o_flower", 0xFFFF8AD8.toInt(), "flower"), It("فراشة", "o_butterfly", 0xFFAB47BC.toInt(), "butterfly"),
+            It("عصفورة", "o_bird", 0xFF6ED3FF.toInt(), "bird"), It("سمكة", "o_fish", 0xFF3D8BFF.toInt(), "fish"))
+        9 -> listOf(It("دب", "o_bear", 0xFFB5835A.toInt(), "bear"), It("زرافة", "o_giraffe", 0xFFFFC83D.toInt(), "giraffe"),
+            It("قرد", "o_monkey", 0xFFFFA94D.toInt(), "monkey"), It("حمار وحشي", "o_zebra", 0xFFE9DDFF.toInt(), "zebra"),
+            It("نمر", "o_tiger", 0xFFFF8A3D.toInt(), "tiger"), It("معزة", "o_goat", 0xFFD8C7B0.toInt(), "goat"),
+            It("فرخة", "o_hen", 0xFFFFF1DE.toInt(), "hen"), It("نحلة", "o_bee", 0xFFFFD43B.toInt(), "bee"))
         else -> emptyList()   // 5: فين الحيوان؟ (صندوق واحد كبير)
     }
-    val rects = ArrayList<RectF>(); var bounce = FloatArray(4); var taps = 0
+    val rects = ArrayList<RectF>(); var bounce = FloatArray(8); var taps = 0
     var peekOpen = false; var peekIdx = 0
-    val peekAnimals = listOf("cat" to "o_cat", "dog" to "o_dog", "duck" to "o_duck", "rabbit" to "o_rabbit", "cow" to "o_cow", "sheep" to "o_sheep")
+    val peekAnimals = listOf("cat" to "o_cat", "dog" to "o_dog", "duck" to "o_duck", "rabbit" to "o_rabbit", "cow" to "o_cow", "sheep" to "o_sheep", "horse" to "o_horse", "lion" to "o_lion", "frog" to "o_frog", "elephant" to "o_elephant", "monkey" to "o_monkey", "giraffe" to "o_giraffe")
     init { startAnim(); later(350) { Snd.say(qKey) } }
     override fun layout() {
         if (W == 0) return
         rects.clear(); val g = dp(14f); val top = topH + dp(16f)
         if (kind == 5) { val s = min(W - g * 2, H - top - g); rects.add(RectF((W - s) / 2, top + (H - top - s) / 2, (W + s) / 2, top + (H - top - s) / 2 + s)); return }
-        val cw = (W - g * 3) / 2f; val ch = (H - top - g * 3) / 2f
-        for (i in 0 until 4) { val col = i % 2; val rowI = i / 2; val x1 = W - g - col * (cw + g); val y = top + g + rowI * (ch + g)
+        val rowsN = max(1, (items.size + 1) / 2)
+        val cw = (W - g * 3) / 2f; val ch = (H - top - g * (rowsN + 1)) / rowsN
+        for (i in items.indices) { val col = i % 2; val rowI = i / 2; val x1 = W - g - col * (cw + g); val y = top + g + rowI * (ch + g)
             rects.add(RectF(x1 - cw, y, x1, y + ch)) }
     }
     override fun paint(c: Canvas) {
@@ -5736,12 +5776,13 @@ class TodGame(a: MainActivity, val kind: Int) : Screen(a) {
                 it.emoji.isNotEmpty() -> emoji(c, it.emoji, r.centerX(), r.centerY() - dp(16f), min(r.width(), r.height()) * 0.42f)
                 kind == 4 -> { label(c, it.label, r.centerX(), r.centerY() - dp(22f), min(r.width(), r.height()) * 0.44f, it.col)
                     // نقط بعدد الرقم تحت الرقم
-                    val n = i + 1; val dr = dp(11f); val tot = n * dr * 2 + (n - 1) * dp(10f); var x = r.centerX() + tot / 2 - dr
+                    val n = i + 1; val perRow = if (n <= 4) n else 4; val dr = dp(9f)
                     p.style = Paint.Style.FILL; p.color = it.col
-                    for (k in 0 until n) { c.drawCircle(x, r.bottom - dp(34f), dr, p); x -= dr * 2 + dp(10f) } }
+                    for (k in 0 until n) { val rr2 = k / perRow; val inRow = min(perRow, n - rr2 * perRow); val tot = inRow * dr * 2 + (inRow - 1) * dp(8f)
+                        c.drawCircle(r.centerX() + tot / 2 - dr - (k % perRow) * (dr * 2 + dp(8f)), r.bottom - dp(20f) - rr2 * dp(22f), dr, p) } }
                 else -> { val ss = min(inner.width(), inner.height()) * 0.34f; ball(c, r.centerX(), r.centerY() - dp(14f), ss, it.col) }
             }
-            if (it.label.isNotEmpty() && kind != 4) label(c, it.label, r.centerX(), r.bottom - dp(26f), dp(26f), K.PURPLE_D)
+            if (it.label.isNotEmpty() && kind != 4) label(c, it.label, r.centerX(), r.bottom - dp(20f), min(dp(24f), r.height() * 0.16f), K.PURPLE_D)
             c.restore()
         }
     }
@@ -5778,9 +5819,81 @@ class TodGame(a: MainActivity, val kind: Int) : Screen(a) {
         }
         val i = rects.indexOfFirst { it.contains(x, y) }; if (i < 0 || i >= items.size) return
         bounce[i] = 1f; startAnim(); taps++
-        if (kind == 6) Snd.note(i * 2) else { Snd.pop(); Snd.say(items[i].key) }
+        if (kind == 6) Snd.note(i) else { Snd.pop(); Snd.say(items[i].key) }
         if (taps % 10 == 0) a.fx.celebrate(null, false, false)
         invalidate()
+    }
+}
+
+
+// ====================== ألعاب جديدة لكل الأعمار (أحمد 2026-12-24) ======================
+// 0 فين زيها؟ (٣-٤) · 1 عدّ الصور (٣-٤) · 2 العدد اللي قبل (٥) · 3 آخر حرف (٥)
+// 4 أكبر عدد (٧-٨) · 5 ضعف ونص (٧-٨) · 6 حساب مختلط (٧-٨)
+// السؤال بصوت الموبايل لحد ما يتسجل (في شيت الأصوات)، واسم الصورة الصح بتسجيله الموجود.
+class NewQuiz(a: MainActivity, val kind: Int) : Quiz(a) {
+    override val title: String get() = arrayOf("فين زيها؟", "عدّ الصور", "العدد اللي قبل", "آخر حرف", "أكبر عدد", "ضعف ونص", "حساب مختلط")[kind]
+    override val titleKey: String get() = arrayOf("t_samepic", "t_countpics", "t_beforenum", "t_lastletter", "t_biggestnum", "t_doublehalf", "t_mixmath")[kind]
+    override val qFrac = 0.34f
+    val PICS = listOf("apple", "banana", "strawberry", "cat", "dog", "duck", "rabbit", "sun", "moon", "star", "tree", "flower", "butterfly", "fish", "bird", "car", "house", "ball")
+    var target = "apple"; var cnt = 3; var num = 5; var ans = 0; var qText = ""
+    var wordI = 0
+    val chS = Array(3) { "" }; val chN = IntArray(3)
+    fun opts3(right: Int, wrong: List<Int>) {
+        val l = (listOf(right) + wrong.filter { it != right && it >= 0 }.distinct().shuffled(RND).take(2)).shuffled(RND)
+        for (i in 0 until 3) chN[i] = l[i]; good = l.indexOf(right); ans = right
+    }
+    override fun round() {
+        n = 3
+        when (kind) {
+            0 -> { target = PICS.pick(); val l = (listOf(target) + others(PICS, target, 2)).shuffled(RND)
+                for (i in 0 until 3) chS[i] = l[i]; good = l.indexOf(target); qText = "فين الصورة اللي زي دي؟" }
+            1 -> { cnt = 1 + rndi(if (G.diff() == 0) 5 else 8); target = PICS.pick()
+                opts3(cnt, listOf(cnt + 1, cnt - 1, cnt + 2, cnt - 2)); qText = "عدّ الصور، دول كام؟" }
+            2 -> { num = 2 + rndi(if (G.diff() <= 1) 18 else 48); opts3(num - 1, listOf(num + 1, num - 2, num + 2))
+                qText = "إيه العدد اللي قبل " + num + "؟" }
+            3 -> { val ok = Letters.WORD.indices.filter { Letters.WORD[it].last().toString() in Letters.LET }
+                wordI = ok.pick(); val last = Letters.WORD[wordI].last().toString()
+                val l = (listOf(last) + others(Letters.LET.toList(), last, 2)).shuffled(RND)
+                for (i in 0 until 3) chS[i] = l[i]; good = l.indexOf(last); qText = "إيه آخر حرف في كلمة " + Letters.WORD[wordI] + "؟" }
+            4 -> { val mx = if (G.diff() <= 1) 99 else 999; val set = HashSet<Int>()
+                while (set.size < 3) set.add(11 + rndi(mx - 10))
+                val l = set.toList().shuffled(RND); for (i in 0 until 3) chN[i] = l[i]
+                good = l.indexOf(l.max()); ans = l.max(); qText = "إيه أكبر عدد؟" }
+            5 -> { if (rndi(2) == 0) { num = 2 + rndi(19); opts3(num * 2, listOf(num * 2 + 2, num * 2 - 2, num + 2))
+                    qText = "إيه ضعف العدد " + num + "؟" }
+                else { num = (2 + rndi(19)) * 2; opts3(num / 2, listOf(num / 2 + 1, num / 2 - 1, num / 2 + 2))
+                    qText = "إيه نص العدد " + num + "؟" } }
+            else -> { val op = rndi(3); var x = 0; var y = 0
+                when (op) { 0 -> { x = 3 + rndi(48); y = 2 + rndi(38); ans = x + y; qText = x.toString() + " زائد " + y + " يساوي كام؟" }
+                    1 -> { x = 10 + rndi(50); y = 2 + rndi(x - 1); ans = x - y; qText = x.toString() + " ناقص " + y + " يساوي كام؟" }
+                    else -> { x = 2 + rndi(8); y = 2 + rndi(8); ans = x * y; qText = x.toString() + " في " + y + " يساوي كام؟" } }
+                opts3(ans, listOf(ans + 1, ans - 1, ans + 10, ans - 10, ans + 2)) }
+        }
+    }
+    override fun ask() = Snd.tts(qText)
+    override fun nameRight(): String = if (kind == 0) "o_" + target else ""
+    override fun drawQ(c: Canvas, r: RectF) {
+        when (kind) {
+            0 -> { val s = min(r.width(), r.height()) * 0.8f
+                photoIn(c, target, RectF(r.centerX() - s / 2, r.centerY() - s / 2, r.centerX() + s / 2, r.centerY() + s / 2), 0.04f) }
+            1 -> { val cols = if (cnt <= 3) cnt else if (cnt <= 6) 3 else 4; val rowsN = (cnt + cols - 1) / cols
+                val s = min(r.width() / (cols + 0.6f), r.height() / (rowsN + 0.4f))
+                for (i in 0 until cnt) { val cx = r.centerX() + ((cols - 1) / 2f - i % cols) * s * 1.08f
+                    val cy = r.centerY() + (i / cols - (rowsN - 1) / 2f) * s * 1.08f
+                    photoIn(c, target, RectF(cx - s / 2, cy - s / 2, cx + s / 2, cy + s / 2), 0.05f) } }
+            3 -> { val s = min(r.width() * 0.42f, r.height() * 0.9f)
+                photoIn(c, Letters.PIC[wordI], RectF(r.right - s - dp(8f), r.centerY() - s / 2, r.right - dp(8f), r.centerY() + s / 2), 0.04f)
+                val w = Letters.WORD[wordI].dropLast(1) + "ـ"
+                label(c, w, r.left + (r.width() - s) / 2f, r.centerY(), r.height() * 0.34f, K.PURPLE_D) }
+            else -> label(c, qText, r.centerX(), r.centerY(), min(r.height() * 0.3f, r.width() / (qText.length * 0.5f)), K.PURPLE_D)
+        }
+    }
+    override fun drawOpt(c: Canvas, i: Int, r: RectF) {
+        when (kind) {
+            0 -> photoIn(c, chS[i], r)
+            3 -> label(c, chS[i], r.centerX(), r.centerY(), r.height() * 0.52f, K.PURPLE_D)
+            else -> label(c, chN[i].toString(), r.centerX(), r.centerY(), r.height() * 0.44f, K.PURPLE_D)
+        }
     }
 }
 
@@ -11307,15 +11420,23 @@ object Tts {
         KEYS["t_qrev"] = { "مراجعة القرآن" }; KEYS["qr_q"] = { G.t("اسمعي الآية ودوسي على الآية اللي بعدها", "اسمع الآية ودوس على الآية اللي بعدها") }
         KEYS["v_gallery"] = { "اتحفظت في الاستوديو" }
         // سنتين: أسماء وتعليمات الألعاب الجديدة بصوت الموبايل لحد ما تتسجل (في شيت الأصوات)
-        KEYS["t_todcolor"] = { "ألوان كبيرة" }; KEYS["todcolor_q"] = { G.t("دوسي على اللون", "دوس على اللون") }
-        KEYS["t_todanimal"] = { "حيوانات كبيرة" }; KEYS["todanimal_q"] = { G.t("دوسي على الحيوان", "دوس على الحيوان") }
-        KEYS["t_todfruit"] = { "فاكهة كبيرة" }; KEYS["todfruit_q"] = { G.t("دوسي على الفاكهة", "دوس على الفاكهة") }
-        KEYS["t_todshape"] = { "أشكال كبيرة" }; KEYS["todshape_q"] = { G.t("دوسي على الشكل", "دوس على الشكل") }
+        KEYS["t_todcolor"] = { "الألوان" }; KEYS["todcolor_q"] = { G.t("دوسي على اللون", "دوس على اللون") }
+        KEYS["t_todanimal"] = { "الحيوانات" }; KEYS["todanimal_q"] = { G.t("دوسي على الحيوان", "دوس على الحيوان") }
+        KEYS["t_todfruit"] = { "الفاكهة" }; KEYS["todfruit_q"] = { G.t("دوسي على الفاكهة", "دوس على الفاكهة") }
+        KEYS["t_todshape"] = { "الأشكال" }; KEYS["todshape_q"] = { G.t("دوسي على الشكل", "دوس على الشكل") }
         KEYS["t_todnum"] = { "واحد اتنين" }; KEYS["todnum_q"] = { G.t("دوسي على الرقم", "دوس على الرقم") }
         KEYS["t_todpeek"] = { "فين الحيوان؟" }; KEYS["todpeek_q"] = { G.t("دوسي على الصندوق، فين الحيوان؟", "دوس على الصندوق، فين الحيوان؟") }
-        KEYS["t_todmusic"] = { "موسيقى صغيرة" }; KEYS["todmusic_q"] = { G.t("دوسي على النجمة واسمعي الموسيقى", "دوس على النجمة واسمع الموسيقى") }
+        KEYS["t_todmusic"] = { "الموسيقى" }; KEYS["todmusic_q"] = { G.t("دوسي على النجمة واسمعي الموسيقى", "دوس على النجمة واسمع الموسيقى") }
         KEYS["t_todbody"] = { "عيني وبُقي" }; KEYS["todbody_q"] = { G.t("دوسي على عينك وبُقك", "دوس على عينك وبُقك") }
+        KEYS["t_todnature"] = { "الطبيعة" }; KEYS["todnature_q"] = { G.t("دوسي على الصورة", "دوس على الصورة") }
+        KEYS["t_todanimal2"] = { "حيوانات أكتر" }; KEYS["todanimal2_q"] = { G.t("دوسي على الحيوان", "دوس على الحيوان") }
         KEYS["tod_circle"] = { "دايرة" }; KEYS["tod_square"] = { "مربع" }; KEYS["tod_triangle"] = { "مثلث" }; KEYS["tod_heart"] = { "قلب" }
+        KEYS["tod_star"] = { "نجمة" }; KEYS["tod_moon"] = { "قمر" }; KEYS["tod_diamond"] = { "معيّن" }; KEYS["tod_flower"] = { "وردة" }
+        KEYS["c_black"] = { "أسود" }; KEYS["o_orange"] = { "برتقالة" }; KEYS["o_grapes"] = { "عنب" }
+        KEYS["o_lemon"] = { "ليمونة" }; KEYS["o_pomegranate"] = { "رمانة" }; KEYS["o_cherry"] = { "كريز" }
+        KEYS["t_samepic"] = { "فين زيها؟" }; KEYS["t_countpics"] = { "عدّ الصور" }; KEYS["t_beforenum"] = { "العدد اللي قبل" }
+        KEYS["t_lastletter"] = { "آخر حرف" }; KEYS["t_biggestnum"] = { "أكبر عدد" }; KEYS["t_doublehalf"] = { "ضعف ونص" }
+        KEYS["t_mixmath"] = { "حساب مختلط" }
         KEYS["tod_found"] = { "لقيناه!" }   // v56: احتياطي بس لو مفيش تسجيل (التسجيل بيكسب دايماً في Snd.say) — كان ساكت
 
     }
