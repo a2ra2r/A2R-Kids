@@ -13657,7 +13657,9 @@ class AvatarScreen(a: MainActivity) : Screen(a) {
         val base = if (g) "الله! شكلك جميلة أوي" else "الله! شكلك جامد أوي"
         when {
             nm.isNotEmpty() && clip != null && Snd.has("av_ok2", g) -> Snd.chain(listOf("av_ok2", clip), base + " يا " + nm + "!", true, g)
-            nm.isNotEmpty() && Tts.ready() -> Snd.tts(base + " يا " + nm + "!")
+            // أحمد 2026-12-24: فيه اسم مختار → الاسم اللي في التطبيق هو اللي يتنطق، مش «يا أميرة/يا بطل» كل مرة
+            // (حتى لو صوت الموبايل لسه بيجهّز — الجملة بتستناه بدل ما تقع على التسجيل الثابت)
+            nm.isNotEmpty() -> Snd.tts(base + " يا " + nm + "!")
             else -> Snd.sayG("av_ok", g, base + if (g) " يا أميرة!" else " يا بطل!")
         }
         a.fx.celebrate(Kid.praise(if (g) "حلوة أوي!" else "حلو أوي!"), false, false)
