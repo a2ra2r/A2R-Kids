@@ -220,7 +220,7 @@ jobs:
           #     بيتفك فوق الأصلي (نفس الاسم = الجديد يكسب، أي اسم ناقص = الأصلي). لو الملف مش موجود البناء بيكمل عادي.
           #     لو موجود: لازم بصمته تطابق WANT_AUDIO2 — حط البصمة هنا لما ترفع الملف.
           AUDIO2_TXT=A2R-AUDIO2.b64.txt
-          WANT_AUDIO2=24983599eb94ebc51009f998bff2e80ed47f6d1866974bbe428e926001f577be   # v61: + 69 تسجيل ألعاب جديدة ومراجعة قرآن + 20 ملف مدح ودلع مدموجين (مفيش فاصل قبل يا بطل)
+          WANT_AUDIO2=5008955c7f5d61ab8e12b2ed34d72304bfceff232ff3cdc28fb3a5ef5a5c42aa   # 2026-12-24: +31 تسجيل سنتين وسيليا، قص «يا» الزيادة من shater، شيل t_juice (نطقه غلط)
           if [ -f "$AUDIO2_TXT" ]; then
             tr -d ' \t\r\n' < "$AUDIO2_TXT" | base64 -d > /tmp/a2r-audio2.zip || { echo "::error title=ملف الصوت 2 بايظ::$AUDIO2_TXT مش base64 سليم"; exit 1; }
             GOT_AUDIO2=$(sha256sum /tmp/a2r-audio2.zip | awk '{print $1}')
