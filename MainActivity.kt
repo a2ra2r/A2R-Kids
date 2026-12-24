@@ -3001,7 +3001,6 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("الموسيقى", "t_todmusic", "🎹", 0xFF9B7BFF.toInt()) { TodGame(it, 6) },
         Tile("عيني وبُقي", "t_todbody", "👧", 0xFFFF9EC7.toInt(), boyIcon = "🧒") { TodGame(it, 7) },
         Tile("الطبيعة", "t_todnature", "🌳", 0xFF7BD148.toInt()) { TodGame(it, 8) },
-        Tile("حيوانات أكتر", "t_todanimal2", "🦒", 0xFFFFA94D.toInt()) { TodGame(it, 9) },
         // ألعاب جديدة لكل الأعمار (أحمد 2026-12-24): ٣-٤ / ٥ / ٧-٨
         Tile("فين زيها؟", "t_samepic", "🖼️", 0xFF4DD6B0.toInt()) { NewQuiz(it, 0) },
         Tile("عدّ الصور", "t_countpics", "🍎", 0xFFFF7A7A.toInt(), bname = "عدّ الصور") { NewQuiz(it, 1) },
@@ -3012,7 +3011,7 @@ class Home(a: MainActivity) : Screen(a) {
         Tile("حساب مختلط", "t_mixmath", "🧮", 0xFFE0702E.toInt(), minAge = 2) { NewQuiz(it, 6) },
         Tile("نجومي", "t_stars", "⭐", 0xFFFFC83D.toInt()) { StarsScreen(it) }
     )
-    val TOD_KEYS = setOf("t_todcolor", "t_todanimal", "t_todfruit", "t_todshape", "t_todnum", "t_todpeek", "t_todmusic", "t_todbody", "t_todnature", "t_todanimal2")
+    val TOD_KEYS = setOf("t_todcolor", "t_todanimal", "t_todfruit", "t_todshape", "t_todnum", "t_todpeek", "t_todmusic", "t_todbody", "t_todnature")
     // سنتين: الألعاب الجديدة + ألعاب لمس هادية من القديم بس، مش كل ألعاب ٣-٤
     val TOD_OK = TOD_KEYS + setOf("t_balloons", "t_bubbles", "t_animals", "t_piano", "t_board", "t_color", "t_feed", "t_body", "t_wash", "t_juice", "t_stars")
     fun allShown(): List<Tile> = if (G.toddler()) tiles.filter { TOD_OK.contains(it.key) && !(it.girlOnly && !G.girl) }
@@ -3126,7 +3125,7 @@ class Home(a: MainActivity) : Screen(a) {
     )
     // v39: آخر دفعة ألعاب انضافت — بتظهر الأول جوه كل بيت (وفي «جديد» والبحث) بترتيب إضافتها، وبعدها الباقي بالترتيب القديم.
     // مش مربوطة بعلامة «جديد». في كل إصدار جديد: استبدل القايمة دي بالألعاب اللي اتضافت فيه.
-    val LATEST_KEYS = listOf("t_todnature", "t_todanimal2", "t_samepic", "t_countpics", "t_beforenum", "t_lastletter", "t_biggestnum", "t_doublehalf", "t_mixmath")
+    val LATEST_KEYS = listOf("t_todnature", "t_samepic", "t_countpics", "t_beforenum", "t_lastletter", "t_biggestnum", "t_doublehalf", "t_mixmath")
     fun latestRank(k: String): Int { val i = LATEST_KEYS.indexOf(k); return if (i < 0) 1000 else i }
     val STORY_KEYS = setOf("t_stories", "t_qstories", "t_pstories", "t_mstories")
     val ORD: Map<String, Int> by lazy { (EDU_ORDER.asList() + FUN_ORDER.asList()).withIndex().associate { it.value to it.index } }
@@ -5709,7 +5708,12 @@ class TodGame(a: MainActivity, val kind: Int) : Screen(a) {
         1 -> listOf(It("قطة", "o_cat", 0xFFFFB067.toInt(), "cat"), It("كلب", "o_dog", 0xFF8E7CFF.toInt(), "dog"),
             It("بطة", "o_duck", 0xFFFFD43B.toInt(), "duck"), It("أرنب", "o_rabbit", 0xFFFF8AD8.toInt(), "rabbit"),
             It("بقرة", "o_cow", 0xFFFFF1DE.toInt(), "cow"), It("خروف", "o_sheep", 0xFFE9DDFF.toInt(), "sheep"),
-            It("حصان", "o_horse", 0xFFFFC83D.toInt(), "horse"), It("أسد", "o_lion", 0xFFFF8A3D.toInt(), "lion"))
+            It("حصان", "o_horse", 0xFFFFC83D.toInt(), "horse"), It("أسد", "o_lion", 0xFFFF8A3D.toInt(), "lion"),
+            // أحمد 2026-12-24: «حيوانات أكتر» اتدمجت هنا — لعبة الحيوانات في مكان واحد (١٦ حيوان، ٨ في كل صفحة وزرار «حيوانات تانية»)
+            It("دب", "o_bear", 0xFFB5835A.toInt(), "bear"), It("زرافة", "o_giraffe", 0xFFFFC83D.toInt(), "giraffe"),
+            It("قرد", "o_monkey", 0xFFFFA94D.toInt(), "monkey"), It("حمار وحشي", "o_zebra", 0xFFE9DDFF.toInt(), "zebra"),
+            It("نمر", "o_tiger", 0xFFFF8A3D.toInt(), "tiger"), It("معزة", "o_goat", 0xFFD8C7B0.toInt(), "goat"),
+            It("فرخة", "o_hen", 0xFFFFF1DE.toInt(), "hen"), It("نحلة", "o_bee", 0xFFFFD43B.toInt(), "bee"))
         2 -> listOf(It("تفاحة", "o_apple", 0xFFFF7A7A.toInt(), "apple"), It("موزة", "o_banana", 0xFFFFD43B.toInt(), "banana"),
             It("فراولة", "o_strawberry", 0xFFFF5C8A.toInt(), "strawberry"), It("برتقالة", "o_orange", 0xFFFF8A3D.toInt(), "orange"),
             It("عنب", "o_grapes", 0xFF8E5CFF.toInt(), "grapes"), It("ليمونة", "o_lemon", 0xFFFFE45C.toInt(), "lemon"),
@@ -5740,7 +5744,8 @@ class TodGame(a: MainActivity, val kind: Int) : Screen(a) {
             It("فرخة", "o_hen", 0xFFFFF1DE.toInt(), "hen"), It("نحلة", "o_bee", 0xFFFFD43B.toInt(), "bee"))
         else -> emptyList()   // 5: فين الحيوان؟ (صندوق واحد كبير)
     }
-    val rects = ArrayList<RectF>(); var bounce = FloatArray(8); var taps = 0
+    val rects = ArrayList<RectF>(); var bounce = FloatArray(16); var taps = 0
+    var page = 0; val nextR = RectF()   // صفحات لما العناصر أكتر من ٨ (الحيوانات ١٦)
     var peekOpen = false; var peekIdx = 0
     val peekAnimals = listOf("cat" to "o_cat", "dog" to "o_dog", "duck" to "o_duck", "rabbit" to "o_rabbit", "cow" to "o_cow", "sheep" to "o_sheep", "horse" to "o_horse", "lion" to "o_lion", "frog" to "o_frog", "elephant" to "o_elephant", "monkey" to "o_monkey", "giraffe" to "o_giraffe")
     init { startAnim(); later(350) { Snd.say(qKey) } }
@@ -5748,17 +5753,21 @@ class TodGame(a: MainActivity, val kind: Int) : Screen(a) {
         if (W == 0) return
         rects.clear(); val g = dp(14f); val top = topH + dp(16f)
         if (kind == 5) { val s = min(W - g * 2, H - top - g); rects.add(RectF((W - s) / 2, top + (H - top - s) / 2, (W + s) / 2, top + (H - top - s) / 2 + s)); return }
-        val rowsN = max(1, (items.size + 1) / 2)
-        val cw = (W - g * 3) / 2f; val ch = (H - top - g * (rowsN + 1)) / rowsN
-        for (i in items.indices) { val col = i % 2; val rowI = i / 2; val x1 = W - g - col * (cw + g); val y = top + g + rowI * (ch + g)
+        val per = if (items.size > 8) 8 else items.size
+        val shownN = min(per, items.size - page * per)
+        val rowsN = max(1, (shownN + 1) / 2)
+        val bot = if (items.size > 8) dp(86f) else 0f
+        val cw = (W - g * 3) / 2f; val ch = (H - top - bot - g * (rowsN + 1)) / rowsN
+        for (i in 0 until shownN) { val col = i % 2; val rowI = i / 2; val x1 = W - g - col * (cw + g); val y = top + g + rowI * (ch + g)
             rects.add(RectF(x1 - cw, y, x1, y + ch)) }
+        if (items.size > 8) nextR.set(W / 2f - dp(130f), H - dp(78f), W / 2f + dp(130f), H - dp(14f)) else nextR.setEmpty()
     }
     override fun paint(c: Canvas) {
         drawBg(c, 0xFFFFF1DE.toInt(), 0xFFE4F7D9.toInt())
         if (kind == 5) { paintPeek(c); return }
         for (i in rects.indices) {
-            if (i >= items.size) break
-            val it = items[i]; val r = rects[i]; val b = bounce[i]
+            val gi = page * 8 + i; if (gi >= items.size) break
+            val it = items[gi]; val r = rects[i]; val b = bounce[gi]
             c.save(); val s = 1f + 0.10f * sin(b * PI.toFloat()); c.scale(s, s, r.centerX(), r.centerY())
             box(c, r, K.WHITE, b > 0f)
             val inner = RectF(r); inner.inset(dp(12f), dp(12f))
@@ -5778,6 +5787,7 @@ class TodGame(a: MainActivity, val kind: Int) : Screen(a) {
             if (it.label.isNotEmpty() && kind != 4) label(c, it.label, r.centerX(), r.bottom - dp(20f), min(dp(24f), r.height() * 0.16f), K.PURPLE_D)
             c.restore()
         }
+        if (!nextR.isEmpty) { box(c, nextR, 0xFFFF8A3D.toInt()); label(c, if (page == 0) "حيوانات تانية 🦒" else "الحيوانات الأولى 🐮", nextR.centerX(), nextR.centerY(), dp(26f), K.WHITE) }
     }
     fun paintPeek(c: Canvas) {
         if (rects.isEmpty()) return
@@ -5810,9 +5820,11 @@ class TodGame(a: MainActivity, val kind: Int) : Screen(a) {
             if (taps % 10 == 0) a.fx.celebrate(null, false, false)
             invalidate(); return
         }
-        val i = rects.indexOfFirst { it.contains(x, y) }; if (i < 0 || i >= items.size) return
+        if (!nextR.isEmpty && nextR.contains(x, y)) { page = if (page == 0) 1 else 0; Snd.swoosh(); layout(); invalidate(); return }
+        val ri = rects.indexOfFirst { it.contains(x, y) }; if (ri < 0) return
+        val i = page * 8 + ri; if (i >= items.size) return
         bounce[i] = 1f; startAnim(); taps++
-        if (kind == 6) Snd.note(i) else { Snd.pop(); Snd.say(items[i].key) }
+        if (kind == 6) Snd.note(ri) else { Snd.pop(); Snd.say(items[i].key) }
         if (taps % 10 == 0) a.fx.celebrate(null, false, false)
         invalidate()
     }
@@ -12564,7 +12576,7 @@ object NV {
         v("dc_again", "حلو! العبي تاني وحاولي تكسري رقمك", "حلو! العب تاني وحاول تكسر رقمك", "تحدي النهارده — خلص من غير ما يكسر رقمه")
         v("dc_full", "خمسة من خمسة! تعالي بكرة لأسئلة جديدة", "خمسة من خمسة! تعالى بكرة لأسئلة جديدة", "تحدي النهارده — جاوب الخمسة صح")
         v("av_go", "اختاري شكلك: الشعر واللون والهدوم", "اختار شكلك: الشعر واللون والهدوم", "أول ما شاشة شكلي تفتح")
-        v("av_ok", "الله! شكلك حلو أوي", "الله! شكلك حلو أوي", "لما يحفظ شكله")
+        v("av_ok", "الله! شكلك جميل أوي يا أميرة!", "الله! شكلك جامد أوي يا بطل!", "لما يحفظ شكله — أحمد 2026-12-24: كلام البنت غير الولد (تسجيل av_ok القديم اتشال من ملف الصوت 2، والجديد av_ok_girl/av_ok_boy في شيت الأصوات)")
         v("cert_new", "مبروك! عندك شهادة تقدير جديدة", "مبروك! عندك شهادة تقدير جديدة", "شهادة جديدة اتفتحت في نجومي")
         v("cert_need", "اجمعي نجوم كمان علشان تاخدي شهادة تقدير", "اجمع نجوم كمان علشان تاخد شهادة تقدير", "دوس على الشهادة وهي لسه مقفولة")
     }
