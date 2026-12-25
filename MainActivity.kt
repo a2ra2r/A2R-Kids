@@ -11770,7 +11770,7 @@ class SpellQ(a: MainActivity) : Quiz(a) {
         var guard = 0; while (used.size < 3 && guard++ < 40) { val x = wrong(w, used) ?: (w + "ه".repeat(guard)); used.add(x) }; while (used.size < 3) used.add(w + "ا".repeat(used.size))
         val l = used.toList().shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(w)
     }
-    override fun ask() { Snd.chain(listOf(G.t("sp_q_girl", "sp_q_boy")), G.t("اختاري الكلمة المكتوبة صح", "اختار الكلمة المكتوبة صح")) }
+    override fun ask() { Snd.chain(listOf("sp_q"), G.t("اختاري الكلمة المكتوبة صح", "اختار الكلمة المكتوبة صح")) }
     override fun drawQ(c: Canvas, r: RectF) { photoIn(c, Letters.PIC[wi], RectF(r.centerX() - r.height() / 2, r.top, r.centerX() + r.height() / 2, r.bottom), 0.06f) }
     override fun drawOpt(c: Canvas, i: Int, r: RectF) = label(c, ch[i], r.centerX(), r.centerY(), min(r.height() * 0.5f, r.width() / (ch[i].length * 0.9f + 1)), K.PURPLE_D)
 }
@@ -12697,7 +12697,7 @@ object NQ {
         val wi = r.nextInt(28); val w = Letters.WORD[wi]; val used = linkedSetOf(w)
         var guard = 0; while (used.size < n.coerceIn(2, 4) && guard < 10) { guard++; used.add(wrong(r, w, used) ?: (w + "ه")) }
         val l = used.toList().shuffled(r)
-        return NQs(listOf(G.t("sp_q_girl", "sp_q_boy")), G.t("اختاري الكلمة المكتوبة صح", "اختار الكلمة المكتوبة صح"), "", Letters.PIC[wi], l.map { NAns(txt = it) }, l.indexOf(w))
+        return NQs(listOf("sp_q"), G.t("اختاري الكلمة المكتوبة صح", "اختار الكلمة المكتوبة صح"), "", Letters.PIC[wi], l.map { NAns(txt = it) }, l.indexOf(w))
     }
     /** السؤال حسب السن: ٣-٤ ألوان/حيوانات من غير قراية — ٥ حروف/أرقام لحد ١٠ — ٧-٨ ضرب/جمع وطرح لحد ٢٠/الكلمة الصح */
     fun make(band: Int, n: Int, r: Random = RND, t: Float = 0f): NQs = when (band) {
@@ -13818,7 +13818,7 @@ class CarGarage(a: MainActivity) : Screen(a) {
         body = rndi(4); paint = rndi(PAINTS.size); wheel = rndi(3); roof = rndi(4); decal = rndi(4)
         Snd.magic(); invalidate()
     }
-    init { btns.add(bRnd); later(350) { Snd.say(G.t("garage_q_girl", "garage_q_boy"), true, Snd.girl, G.t("اختاري شكل ولون عربيتك وبعدين دوسي جرّبي", "اختار شكل ولون عربيتك وبعدين دوس جرّب")) } }
+    init { btns.add(bRnd); later(350) { Snd.say("garage_q", true, Snd.girl, G.t("اختاري شكل ولون عربيتك وبعدين دوسي جرّبي", "اختار شكل ولون عربيتك وبعدين دوس جرّب")) } }
     override fun layout() {
         val m = topH * 0.12f; bRnd.r.set(topH * 1.25f, m, topH * 1.25f + (topH - 2 * m) * 1.05f, topH - m)
         if (W == 0) return
@@ -13985,7 +13985,7 @@ class RobotLab(a: MainActivity) : Screen(a) {
     val BADGES = arrayOf("قلب", "نجمة", "برق", "موسيقى")
     val tabR = ArrayList<RectF>(); val optR = ArrayList<RectF>(); val goR = RectF()
     val bRnd = Btn(bText("🎲", K.GOLD, 0.55f)) { head = rndi(4); eyes = rndi(4); col = rndi(COLS.size); ant = rndi(4); badge = rndi(4); Snd.magic(); invalidate() }
-    init { btns.add(bRnd); later(350) { Snd.say(G.t("robot_q_girl", "robot_q_boy"), true, Snd.girl, G.t("صمّمي الروبوت بتاعك وبعدين شغّليه", "صمّم الروبوت بتاعك وبعدين شغّله")) } }
+    init { btns.add(bRnd); later(350) { Snd.say("robot_q", true, Snd.girl, G.t("صمّمي الروبوت بتاعك وبعدين شغّليه", "صمّم الروبوت بتاعك وبعدين شغّله")) } }
     override fun layout() {
         val m = topH * 0.12f; bRnd.r.set(topH * 1.25f, m, topH * 1.25f + (topH - 2 * m) * 1.05f, topH - m)
         if (W == 0) return
@@ -14203,7 +14203,7 @@ class OrderNumsG(a: MainActivity) : Screen(a) {
     val cardR = ArrayList<RectF>(); val slotR = ArrayList<RectF>(); val shake = FloatArray(5)
     val bAsk = Btn({ c, r, b -> ring(c, r); box(c, r, K.GOLD, b.sel); emoji(c, "👂", r.centerX(), r.centerY(), min(r.width(), r.height()) * 0.55f) }) { ask() }
     init { btns.add(bAsk); newRound() }
-    fun ask() = Snd.say(if (asc) G.t("orderbig_asc_girl", "orderbig_asc_boy") else G.t("orderbig_desc_girl", "orderbig_desc_boy"), true, Snd.girl, if (asc) G.t("دوسي على الأعداد من الصغير للكبير", "دوس على الأعداد من الصغير للكبير") else G.t("دوسي على الأعداد من الكبير للصغير", "دوس على الأعداد من الكبير للصغير"))
+    fun ask() = Snd.say(if (asc) "orderbig_asc" else "orderbig_desc", true, Snd.girl, if (asc) G.t("دوسي على الأعداد من الصغير للكبير", "دوس على الأعداد من الصغير للكبير") else G.t("دوسي على الأعداد من الكبير للصغير", "دوس على الأعداد من الكبير للصغير"))
     fun newRound() {
         val cnt = if (G.diff() >= 2 && Lv.get("orderbig") >= 2) 5 else 4
         asc = rndi(2) == 0; val mx = if (G.diff() >= 2) 199 else 35; val lo = if (G.diff() >= 2) 10 else 1
