@@ -411,6 +411,19 @@ object Snd {
     fun tap(f: Double) = fx("tap${f.toInt()}") { osc(0.09, { f }, { t -> exp(-t * 35) }, TRI, 0.45) }
 }
 
+// أحمد 2026-12-26: الرقم اللي على الشاشة لازم يتسمع بصوت التطبيق نفسه، مش صوت الموبايل.
+// الأرقام بتتركّب من تسجيلات: ١-٢٠ موجودة، والعشرات والمئات و«و»+رقم في شيت الأصوات.
+// لحد ما تتسجل، chain بترجع لصوت الموبايل بالجملة كاملة فالكلام مسموع في الحالتين.
+object NumVoice {
+    fun keys(n: Int): List<String> = when {
+        n <= 20 -> listOf("n" + n)
+        n < 100 -> { val u = n % 10; val t = n / 10 * 10; if (u == 0) listOf("n" + t) else listOf("n" + u, "w" + t) }
+        n < 1000 -> { val h = n / 100 * 100; val r = n % 100
+            when { r == 0 -> listOf("n" + h); r < 20 -> listOf("n" + h, "w" + r); r == 20 -> listOf("n" + h, "w20"); else -> listOf("n" + h) + keys(r) } }
+        else -> listOf("n" + n)
+    }
+}
+
 // ====================== الصور ======================
 object Img {
     lateinit var am: AssetManager
@@ -3415,7 +3428,8 @@ class OddEvenQ(a: MainActivity) : Quiz(a) {
         showDots = b == 0 || (b == 1 && t < 0.8f)
         good = if (num % 2 == 0) 1 else 0
     }
-    override fun ask() { Snd.say("oe_q") }
+    override fun ask() { Snd.chain(NumVoice.keys(num) + listOf("oe_q"), num.toString() + "، فردي ولا زوجي؟", true) }   // أحمد 2026-12-26: الرقم بيتسمع
+    override fun askFull() = askOpts(NumVoice.keys(num) + listOf("oe_q"), num.toString() + "، فردي ولا زوجي؟", listOf(listOf("oe_w1"), listOf("oe_w2")), listOf("فردي", "زوجي"))
     override fun drawQ(c: Canvas, r: RectF) {
         label(c, arNum(num), r.centerX(), r.top + r.height() * 0.26f, r.height() * 0.3f, K.PURPLE_D)
         if (!showDots) return
@@ -5874,6 +5888,7 @@ class NewQuiz(a: MainActivity, val kind: Int) : Quiz(a) {
     val PICS = listOf("apple", "banana", "strawberry", "cat", "dog", "duck", "rabbit", "sun", "moon", "star", "tree", "flower", "butterfly", "fish", "bird", "car", "house", "ball")
     var target = "apple"; var cnt = 3; var num = 5; var ans = 0; var qText = ""
     var dbl = true   // ضعف ولا نص (kind=5) — علشان تسجيل السؤال الصح
+    var mx = 0; var my = 0; var mop = 0   // أحمد 2026-12-26: أطراف الحساب المختلط علشان تتقال بصوت التطبيق
     var wordI = 0
     val chS = Array(3) { "" }; val chN = IntArray(3)
     fun opts3(right: Int, wrong: List<Int>) {
@@ -5901,16 +5916,25 @@ class NewQuiz(a: MainActivity, val kind: Int) : Quiz(a) {
                     qText = "إيه ضعف العدد " + num + "؟" }
                 else { dbl = false; num = (2 + rndi(19)) * 2; opts3(num / 2, listOf(num / 2 + 1, num / 2 - 1, num / 2 + 2))
                     qText = "إيه نص العدد " + num + "؟" } }
-            else -> { val op = rndi(3); var x = 0; var y = 0
+            else -> { val op = rndi(3); mop = op; var x = 0; var y = 0
                 when (op) { 0 -> { x = 3 + rndi(48); y = 2 + rndi(38); ans = x + y; qText = x.toString() + " زائد " + y + " يساوي كام؟" }
                     1 -> { x = 10 + rndi(50); y = 2 + rndi(x - 1); ans = x - y; qText = x.toString() + " ناقص " + y + " يساوي كام؟" }
                     else -> { x = 2 + rndi(8); y = 2 + rndi(8); ans = x * y; qText = x.toString() + " في " + y + " يساوي كام؟" } }
-                opts3(ans, listOf(ans + 1, ans - 1, ans + 10, ans - 10, ans + 2)) }
+                mx = x; my = y; opts3(ans, listOf(ans + 1, ans - 1, ans + 10, ans - 10, ans + 2)) }
         }
     }
     // أحمد 2026-12-24: سؤال اللعبة بتسجيله (q_*)، والعدد/الكلمة باينين على الشاشة؛ لو التسجيل ناقص: صوت الموبايل بالنص الكامل
     val qKey: String get() = when (kind) { 0 -> "q_samepic"; 1 -> "q_countpics"; 2 -> "q_beforenum"; 3 -> "q_lastletter"; 4 -> "q_biggestnum"; 5 -> if (dbl) "q_double" else "q_half"; else -> "q_mixmath" }
-    override fun ask() { if (Snd.has(qKey)) Snd.say(qKey) else Snd.tts(qText) }
+    override fun ask() {
+        // أحمد 2026-12-26: الرقم/الكلمة اللي على الشاشة بيتقالوا مع السؤال بصوت التطبيق
+        when (kind) {
+            2 -> Snd.chain(listOf("q_beforenum") + NumVoice.keys(num), qText, true)
+            3 -> Snd.chain(listOf("q_lastletter", "lw" + (wordI + 1)), qText, true)
+            5 -> Snd.chain(listOf(if (dbl) "q_double" else "q_half") + NumVoice.keys(num), qText, true)
+            6 -> Snd.chain(NumVoice.keys(mx) + listOf(arrayOf("m_plus", "m_minus", "m_in")[mop]) + NumVoice.keys(my) + listOf("q_mixmath"), qText, true)
+            else -> if (Snd.has(qKey)) Snd.say(qKey) else Snd.tts(qText)
+        }
+    }
     override fun nameRight(): String = if (kind == 0) "o_" + target else ""
     override fun drawQ(c: Canvas, r: RectF) {
         when (kind) {
@@ -8246,12 +8270,18 @@ abstract class Quiz(a: MainActivity) : Screen(a) {
     open val sceneKind = 1
     open val floorCol = 0   // 0 = لون أرضية افتراضي حسب المكان
     open val firstKey = ""
-    val bAsk = Btn({ c, r, b -> ring(c, r); box(c, r, K.GOLD, b.sel); emoji(c, "👂", r.centerX(), r.centerY(), min(r.width(), r.height()) * 0.55f) }) { ask() }   // v56: نفس حلقة وخامة البيت والسماعة
+    val bAsk = Btn({ c, r, b -> ring(c, r); box(c, r, K.GOLD, b.sel); emoji(c, "👂", r.centerX(), r.centerY(), min(r.width(), r.height()) * 0.55f) }) { askFull() }   // أحمد 2026-12-26: الودن بتقرأ السؤال والاختيارات المكتوبة
     init { btns.add(bAsk) }
     abstract fun round()
     abstract fun drawQ(c: Canvas, r: RectF)
     abstract fun drawOpt(c: Canvas, i: Int, r: RectF)
     open fun ask() {}
+    /** أحمد 2026-12-26: الطفل مش بيقرأ الكلام اللي على الشاشة — زرار الودن بيقرأ السؤال
+     *  وبعده الاختيارات المكتوبة بترتيب ظهورها (من اليمين). السؤال لوحده بيتقال أول الجولة. */
+    open fun askFull() = ask()
+    fun askOpts(qKeys: List<String>, qText: String, optKeys: List<List<String>>, optTexts: List<String>) {
+        Snd.chain(qKeys + optKeys.flatten(), qText + " الاختيارات: " + optTexts.joinToString("، ") + ".", true)
+    }
     open fun onRight() {}
     /** اسم الحاجة اللي الطفل دوس عليها صح (تسجيل موجود زي o_cat) */
     open fun nameRight(): String = ""
@@ -8513,6 +8543,7 @@ class ClockGame(a: MainActivity) : Quiz(a) {
         val l = (listOf(hr) + others((1..12).toList(), hr, 2)).shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(hr)
     }
     override fun ask() = Snd.say("q_clock")
+    override fun askFull() = askOpts(listOf("q_clock"), "الساعة كام؟", ch.map { listOf("h" + it) }, ch.map { "الساعة " + it })
     override fun onRight() = Snd.say("h$hr")
     override fun drawQ(c: Canvas, r: RectF) {
         val R = min(r.width(), r.height()) * 0.44f; val cx = r.centerX(); val cy = r.centerY()
@@ -8540,6 +8571,7 @@ class MoneyQ(a: MainActivity) : Quiz(a) {
         val l = set.toList().shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(sum)
     }
     override fun ask() = Snd.say("mn_q")
+    override fun askFull() = askOpts(listOf("mn_q"), "الفلوس دي كلها كام جنيه؟", ch.map { NumVoice.keys(it) + listOf("mn_pound") }, ch.map { it.toString() + " جنيه" })
     override fun drawQ(c: Canvas, r: RectF) {
         label(c, "الفلوس دي كام جنيه؟", r.centerX(), r.top + r.height() * 0.14f, r.height() * 0.15f, K.PURPLE_D)
         val s = min(r.width() / max(1, coins.size), r.height() * 0.52f)
@@ -8555,7 +8587,8 @@ class FractionQ(a: MainActivity) : Quiz(a) {
     override val qFrac = 0.2f
     val NAMES = arrayOf("النص", "الربع", "التلت", "الكله"); var target = 0; val ch = IntArray(3)
     override fun round() { n = 3; target = rndi(4); val l = (listOf(target) + others((0..3).toList(), target, 2)).shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(target) }
-    override fun ask() = Snd.say("fr_q")
+    override fun ask() = Snd.chain(listOf("q_find", "fr_n" + (target + 1)), "فين " + NAMES[target] + "؟", true)   // أحمد 2026-12-26: اسم الجزء بيتسمع
+    override fun askFull() = askOpts(listOf("q_find", "fr_n" + (target + 1)), "فين " + NAMES[target] + "؟", ch.map { listOf("fr_n" + (it + 1)) }, ch.map { NAMES[it] })
     override fun drawQ(c: Canvas, r: RectF) = label(c, "فين " + NAMES[target] + "؟", r.centerX(), r.centerY(), r.height() * 0.42f, K.PURPLE_D)
     override fun drawOpt(c: Canvas, i: Int, r: RectF) {
         val R = min(r.width(), r.height()) * 0.36f; val cx = r.centerX(); val cy = r.centerY()
@@ -8577,6 +8610,7 @@ class SafetyQ(a: MainActivity) : Quiz(a) {
     val WORDS = arrayOf("قف", "استعد", "امشِ"); var target = 0; val ch = IntArray(3)
     override fun round() { n = 3; target = rndi(3); val l = (0..2).toList().shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(target) }
     override fun ask() = Snd.say("sf_q")
+    override fun askFull() = askOpts(listOf("sf_q"), "إشارة المرور بتقول إيه؟", ch.map { listOf("sf_w" + (it + 1)) }, ch.map { WORDS[it] })
     override fun drawQ(c: Canvas, r: RectF) {
         val bw = min(r.width() * 0.3f, r.height() * 0.34f); val bh = bw * 2.6f; val cx = r.centerX(); val top = r.centerY() - bh / 2
         p.style = Paint.Style.FILL; p.color = 0xFF333340.toInt(); c.drawRoundRect(RectF(cx - bw / 2, top, cx + bw / 2, top + bh), bw * 0.28f, bw * 0.28f, p)
@@ -8593,7 +8627,8 @@ class RecycleQ(a: MainActivity) : Quiz(a) {
     val BINS = arrayOf(Triple("بلاستيك", 0xFF3D8BFF.toInt(), "♻️"), Triple("ورق", 0xFFFFC83D.toInt(), "🗞️"), Triple("أكل", 0xFF2E9E44.toInt(), "🍃"))
     var item = 0; val ch = IntArray(3)
     override fun round() { n = 3; item = rndi(ITEMS.size); val l = (0..2).toList().shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(ITEMS[item].third) }
-    override fun ask() = Snd.say("rc_q")
+    override fun ask() = Snd.chain(listOf("rc_item" + (item + 1), "rc_ask2"), ITEMS[item].first + "، تترمي في أنهي صندوق؟", true)   // أحمد 2026-12-26: اسم الحاجة بيتسمع
+    override fun askFull() = askOpts(listOf("rc_item" + (item + 1), "rc_ask2"), ITEMS[item].first + "، تترمي في أنهي صندوق؟", ch.map { listOf("rc_bin" + (it + 1)) }, ch.map { BINS[it].first })
     override fun drawQ(c: Canvas, r: RectF) { emoji(c, ITEMS[item].second, r.centerX(), r.centerY() - r.height() * 0.08f, r.height() * 0.5f); label(c, ITEMS[item].first, r.centerX(), r.bottom - r.height() * 0.14f, r.height() * 0.16f, K.PURPLE_D) }
     override fun drawOpt(c: Canvas, i: Int, r: RectF) { val b = BINS[ch[i]]; box(c, RectF(r.left + r.width() * 0.14f, r.top + r.height() * 0.12f, r.right - r.width() * 0.14f, r.bottom - r.height() * 0.3f), b.second); emoji(c, b.third, r.centerX(), r.centerY() - r.height() * 0.08f, r.height() * 0.34f); label(c, b.first, r.centerX(), r.bottom - r.height() * 0.14f, r.height() * 0.17f, K.PURPLE_D) }
 }
@@ -8606,6 +8641,7 @@ class PlanetsQ(a: MainActivity) : Quiz(a) {
     var target = 2; val ch = IntArray(3)
     override fun round() { n = 3; target = rndi(NAMES.size); val l = (listOf(target) + others(NAMES.indices.toList(), target, 2)).shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(target) }
     override fun ask() { Snd.chain(listOf("pl_q", "pln_" + (target + 1)), G.t("دوسي على الكوكب اللي اسمه ", "دوس على الكوكب اللي اسمه ") + NAMES[target], true) }   // v61: اسم الكوكب بتسجيل التطبيق
+    override fun askFull() = askOpts(listOf("pl_q", "pln_" + (target + 1)), "فين كوكب " + NAMES[target] + "؟", ch.map { listOf("pln_" + (it + 1)) }, ch.map { NAMES[it] })
     override fun drawQ(c: Canvas, r: RectF) = label(c, "فين كوكب " + NAMES[target] + "؟", r.centerX(), r.centerY(), min(r.height() * 0.4f, r.width() / 10f), K.PURPLE_D)
     override fun drawOpt(c: Canvas, i: Int, r: RectF) {
         val k = ch[i]; val R = r.height() * (if (k == 4) 0.3f else 0.24f); val cx = r.centerX(); val cy = r.centerY() - r.height() * 0.06f
@@ -8621,13 +8657,15 @@ class OppositesQ(a: MainActivity) : Quiz(a) {
     override val qFrac = 0.24f
     val PAIRS = arrayOf("كبير" to "صغير", "طويل" to "قصير", "سريع" to "بطيء", "فوق" to "تحت", "ليل" to "نهار", "سخن" to "بارد", "مفتوح" to "مقفول", "قريب" to "بعيد", "تقيل" to "خفيف", "جديد" to "قديم")
     var idx = 0; var flip = false; val ch = arrayOf("", "", "")
+    fun wKey(w: String): String { val f = PAIRS.flatMap { listOf(it.first, it.second) }; return "opp_" + (f.indexOf(w) + 1) }
     override fun round() {
         n = 3; idx = rndi(PAIRS.size); flip = rndi(2) == 0
         val right = if (flip) PAIRS[idx].first else PAIRS[idx].second
         val wrong = PAIRS.indices.filter { it != idx }.shuffled(RND).take(2).map { if (rndi(2) == 0) PAIRS[it].first else PAIRS[it].second }
         val l = (listOf(right) + wrong).shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(right)
     }
-    override fun ask() = Snd.say("op_q")
+    override fun ask() { val w = if (flip) PAIRS[idx].second else PAIRS[idx].first; Snd.chain(listOf("op_q", wKey(w)), "إيه عكس " + w + "؟", true) }   // أحمد 2026-12-26: الكلمة بيتسمع
+    override fun askFull() { val w = if (flip) PAIRS[idx].second else PAIRS[idx].first; askOpts(listOf("op_q", wKey(w)), "إيه عكس " + w + "؟", ch.map { listOf(wKey(it)) }, ch.toList()) }
     override fun drawQ(c: Canvas, r: RectF) = label(c, "عكس «" + (if (flip) PAIRS[idx].second else PAIRS[idx].first) + "» إيه؟", r.centerX(), r.centerY(), min(r.height() * 0.4f, r.width() / 11f), K.PURPLE_D)
     override fun drawOpt(c: Canvas, i: Int, r: RectF) = label(c, ch[i], r.centerX(), r.centerY(), min(r.height() * 0.34f, r.width() / 5f), K.PURPLE_D)
 }
@@ -11634,6 +11672,7 @@ class DirQ(a: MainActivity) : Quiz(a) {
         val l = listOf(tgt, other).shuffled(RND); ch[0] = l[0]; ch[1] = l[1]; good = l.indexOf(tgt)
     }
     override fun ask() { Snd.chain(listOf("dr_q"), "السهم بيشاور على فين؟") }
+    override fun askFull() = askOpts(listOf("dr_q"), "السهم بيشاور على فين؟", ch.map { listOf(arrayOf("dir_r", "dir_l", "opp_7", "opp_8")[it]) }, ch.map { NM[it] })
     override fun drawQ(c: Canvas, r: RectF) {
         val s = min(r.width(), r.height()) * 0.36f; val cx = r.centerX(); val cy = r.centerY()
         c.save(); c.rotate(when (tgt) { 0 -> 0f; 1 -> 180f; 2 -> -90f; else -> 90f }, cx, cy)
@@ -12086,6 +12125,7 @@ class DayNightQ(a: MainActivity) : Quiz(a) {
         good = l.indexOf(if (day) 0 else 1)
     }
     override fun ask() { Snd.say("dn_q") }
+    override fun askFull() = askOpts(listOf("dn_q"), "الصورة دي في النهار ولا في الليل؟", ch.map { listOf(if (it == 0) "opp_10" else "opp_9") }, ch.map { if (it == 0) "نهار" else "ليل" })
     override fun drawQ(c: Canvas, r: RectF) {
         val rr = RectF(r.left + r.width() * 0.08f, r.top + r.height() * 0.06f, r.right - r.width() * 0.08f, r.bottom - r.height() * 0.06f)
         val ph = Img.photo(if (day) "sun" else "moon")
@@ -12146,6 +12186,7 @@ class FloatQ(a: MainActivity) : Quiz(a) {
         good = l.indexOf(if (FLOATS[item]) 0 else 1)
     }
     override fun ask() { Snd.say("fl_q") }
+    override fun askFull() = askOpts(listOf("fl_q"), "هيطفو ولا هيغرق؟", ch.map { listOf("fl_w" + (it + 1)) }, ch.map { if (it == 0) "يطفو" else "يغرق" })
     override fun drawQ(c: Canvas, r: RectF) {
         p.style = Paint.Style.FILL
         val wx = r.top + r.height() * 0.52f
@@ -13962,10 +14003,13 @@ class CarGarage(a: MainActivity) : Screen(a) {
     override fun touch(e: MotionEvent) {
         if (e.actionMasked != MotionEvent.ACTION_DOWN) return
         if (goR.contains(e.x, e.y) && !driving) { driving = true; driveT = 0f; driveX = 0f; Snd.swoosh(); Snd.chime(); startAnim(); return }
-        for (i in tabR.indices) if (tabR[i].contains(e.x, e.y)) { tab = i; Snd.click(); layout(); invalidate(); return }
+        // أحمد 2026-12-26: اسم التاب والاختيار المكتوبين بيتسمعوا عند الدوس
+        for (i in tabR.indices) if (tabR[i].contains(e.x, e.y)) { tab = i; Snd.say("garage_tab" + (i + 1), false, Snd.girl, TABS[i]); layout(); invalidate(); return }
         for (i in optR.indices) if (optR[i].contains(e.x, e.y)) {
             when (tab) { 0 -> body = i; 1 -> paint = i; 2 -> wheel = i; 3 -> roof = i; else -> decal = i }
-            Snd.pop(); invalidate(); return
+            val nm = when (tab) { 0 -> BODIES[i]; 1 -> arrayOf("أحمر", "أزرق", "أصفر", "أخضر", "برتقاني", "بنفسجي", "سماوي", "أسود")[i]; 2 -> WHEELS[i]; 3 -> TOPS[i]; else -> DECALS[i] }
+            val ky = when (tab) { 0 -> "garage_body" + (i + 1); 1 -> arrayOf("c_red", "c_blue", "c_yellow", "c_green", "c_orange", "c_purple", "garage_col7", "c_black")[i]; 2 -> "garage_wheel" + (i + 1); 3 -> "garage_top" + (i + 1); else -> arrayOf("garage_top1", "robot_badge2", "robot_badge3", "robot_badge1")[i] }
+            Snd.say(ky, false, Snd.girl, nm); invalidate(); return
         }
     }
 }
@@ -14087,10 +14131,13 @@ class RobotLab(a: MainActivity) : Screen(a) {
     override fun touch(e: MotionEvent) {
         if (e.actionMasked != MotionEvent.ACTION_DOWN) return
         if (goR.contains(e.x, e.y) && !dancing) { dancing = true; danceT = 0f; Snd.note(2); later(220) { Snd.note(4) }; later(440) { Snd.note(7) }; startAnim(); return }
-        for (i in tabR.indices) if (tabR[i].contains(e.x, e.y)) { tab = i; Snd.click(); layout(); invalidate(); return }
+        // أحمد 2026-12-26: اسم التاب والاختيار المكتوبين بيتسمعوا عند الدوس
+        for (i in tabR.indices) if (tabR[i].contains(e.x, e.y)) { tab = i; Snd.say(if (i == 2) "garage_tab2" else "robot_tab" + (i + 1), false, Snd.girl, TABS[i]); layout(); invalidate(); return }
         for (i in optR.indices) if (optR[i].contains(e.x, e.y)) {
             when (tab) { 0 -> head = i; 1 -> eyes = i; 2 -> col = i; 3 -> ant = i; else -> badge = i }
-            Snd.pop(); invalidate(); return
+            val nm = when (tab) { 0 -> HEADS[i]; 1 -> EYES[i]; 2 -> arrayOf("أزرق", "رمادي", "برتقاني", "أخضر", "بنفسجي", "أصفر")[i]; 3 -> ANTS[i]; else -> BADGES[i] }
+            val ky = when (tab) { 0 -> "robot_head" + (i + 1); 1 -> "robot_eyes" + (i + 1); 2 -> arrayOf("c_blue", "robot_col2", "c_orange", "c_green", "c_purple", "c_yellow")[i]; 3 -> "robot_ant" + (i + 1); else -> "robot_badge" + (i + 1) }
+            Snd.say(ky, false, Snd.girl, nm); invalidate(); return
         }
     }
 }
@@ -14176,7 +14223,7 @@ class DivideQ(a: MainActivity) : Quiz(a) {
         val ws = listOf(ans + 1, ans - 1, ans + 2, ans - 2).filter { it > 0 && it != ans }.shuffled(RND).take(2)
         val l = (listOf(ans) + ws).shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(ans)
     }
-    override fun ask() = Snd.tts("$total على $groups يساوي كام؟ كل واحد ياخد كام؟")
+    override fun ask() = Snd.chain(NumVoice.keys(total) + listOf("div_ala") + NumVoice.keys(groups) + listOf("div_how"), "$total على $groups يساوي كام؟ كل واحد ياخد كام؟", true)   // أحمد 2026-12-26: بصوت التطبيق زي باقي الألعاب
     override fun drawQ(c: Canvas, r: RectF) {
         label(c, "$total ÷ $groups = ؟", r.centerX(), r.top + r.height() * 0.20f, min(r.height() * 0.22f, r.width() * 0.12f), K.PURPLE_D)
         // عرض الفواكه في صفوف علشان الطفل يعدّ ويقسم بالنظر
@@ -14334,7 +14381,7 @@ class SequenceQ(a: MainActivity) : Quiz(a) {
         val ws = listOf(ans + 1, ans - 1, ans + 2, ans + 4, ans - 2).filter { it >= 0 && it != ans }.distinct().shuffled(RND).take(2)
         val l = (listOf(ans) + ws).shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(ans)
     }
-    override fun ask() = Snd.tts("إيه الرقم اللي بعد ${seq[0]}، ${seq[1]}، ${seq[2]}؟")
+    override fun ask() = Snd.chain(listOf("seq_q") + NumVoice.keys(seq[0]) + NumVoice.keys(seq[1]) + NumVoice.keys(seq[2]), "إيه الرقم اللي ناقص في النمط؟ ${seq[0]}، ${seq[1]}، ${seq[2]}", true)   // أحمد 2026-12-26: الأرقام بتتسمع بصوت التطبيق
     override fun drawQ(c: Canvas, r: RectF) {
         label(c, "إيه الرقم اللي ناقص في النمط؟", r.centerX(), r.top + r.height() * 0.24f, min(dp(21f), r.width() * 0.06f), K.PURPLE_D)
         val g = dp(8f); val bw = (r.width() - g * 5f) / 4f; val bh = r.height() * 0.44f; val by = r.top + r.height() * 0.42f
@@ -14372,7 +14419,9 @@ class GoodHabitsQ(a: MainActivity) : Quiz(a) {
         n = 3; idx = rndi(ALL.size); val h = ALL[idx]
         val l = listOf(h.ok, h.w1, h.w2).shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(h.ok)
     }
+    val OPTKEY = mapOf("بسم الله" to "habits_o1", "مع السلامة" to "habits_o2", "صباح الخير" to "habits_o3", "الحمد لله" to "habits_o4", "آسف" to "habits_o5", "شكرًا" to "habits_o6", "لو سمحت" to "habits_o7", "باسمك اللهم أموت وأحيا" to "habits_o8", "بالهنا والشفا" to "habits_o9", "إلى اللقاء" to "habits_o10", "الحمد لله الذي أحيانا" to "habits_o11", "السلام عليكم" to "habits_o12", "لأ" to "habits_o13", "هات تاني" to "habits_o14", "هات حالاً" to "habits_o15", "بسرعة" to "habits_o16", "أنا حر" to "habits_o17", "مش أنا" to "habits_o18", "ربّ زدني علمًا" to "habits_o19", "يلا ننام" to "habits_o20", "ما شاء الله" to "habits_o21", "وحشة" to "habits_o22", "مش حلوة" to "habits_o23", "وعليكم السلام" to "habits_o24")
     override fun ask() = Snd.say("habits_q" + (idx + 1), true, Snd.girl, ALL[idx].q)
+    override fun askFull() = askOpts(listOf("habits_q" + (idx + 1)), ALL[idx].q, ch.map { listOf(OPTKEY[it] ?: "habits_o1") }, ch.toList())   // أحمد 2026-12-26: الاختيارات المكتوبة بتتقرأ من الودن
     override fun drawQ(c: Canvas, r: RectF) {
         emoji(c, ALL[idx].emo, r.centerX(), r.top + r.height() * 0.36f, min(r.height() * 0.52f, dp(72f)))
         label(c, ALL[idx].q, r.centerX(), r.bottom - r.height() * 0.20f, min(dp(22f), r.width() / (ALL[idx].q.length * 0.55f + 1)), K.PURPLE_D)
