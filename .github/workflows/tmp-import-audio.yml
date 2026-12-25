@@ -1,0 +1,21 @@
+name: tmp-import-audio
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Import audio file
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download tmp-audio2-20261226 --repo a2ra2r/A2R-Kids --pattern 'A2R-AUDIO2.b64.txt' --clobber
+          ls -l A2R-AUDIO2.b64.txt
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add A2R-AUDIO2.b64.txt
+          git rm .github/workflows/tmp-import-audio.yml
+          git commit -m 'Update A2R-AUDIO2.b64.txt'
+          git push
