@@ -1653,7 +1653,7 @@ class JuiceGame(a: MainActivity) : Screen(a) {
 
 // ---------- الحرف الناقص ----------
 class LetterGap(a: MainActivity) : Screen(a) {
-    override val title = "الحرف الناقص"
+    override val title = "الحرف الناقص"; override val titleKey = "t_lettergap"
     val LETTERS = "ابتثجحخدذرزسشصضطظعغفقكلمنهوي"
     // v41: كل كلمة ليها صورة حقيقية + بتتقال، والحروف الغلط عمرها ما تعمل كلمة تانية حقيقية (بيت/زيت، نار/فار …)
     // bad = الكلمات الحقيقية اللي ممكن تطلع لو حرف اتغيّر — الحرف اللي يعملها مش بيظهر كاختيار
@@ -1756,7 +1756,7 @@ class LetterGap(a: MainActivity) : Screen(a) {
 
 // ---------- الكلمة والصورة ----------
 class WordPic(a: MainActivity) : Screen(a) {
-    override val title = "الكلمة والصورة"
+    override val title = "الكلمة والصورة"; override val titleKey = "t_wordpic"
     val POOL = Things.KEYS.filter { it != "heart" }
     val rects = ArrayList<RectF>(); val shake = FloatArray(3)
     var pick3 = arrayOf("", "", ""); var target = 0; var won = false; var started = false
@@ -1800,7 +1800,7 @@ class WordPic(a: MainActivity) : Screen(a) {
 
 // ---------- الأشكال الملوّنة ----------
 class ColShapes(a: MainActivity) : Screen(a) {
-    override val title = "الأشكال الملوّنة"
+    override val title = "الأشكال الملوّنة"; override val titleKey = "t_colshapes"
     val SN = arrayOf("circle", "square", "triangle", "star", "heart")
     val SK = intArrayOf(Sh.CIRCLE, Sh.SQUARE, Sh.TRIANGLE, Sh.STAR, Sh.HEART)
     val CN = arrayOf("red", "blue", "green", "yellow", "pink", "purple", "orange")
@@ -1862,7 +1862,7 @@ class ColShapes(a: MainActivity) : Screen(a) {
 
 // ---------- الأرقام بالإنجليزي ----------
 class EnNum(a: MainActivity) : Screen(a) {
-    override val title = "الأرقام بالإنجليزي"
+    override val title = "الأرقام بالإنجليزي"; override val titleKey = "t_ennum"
     val rects = ArrayList<RectF>(); val shake = FloatArray(4)
     val opt = IntArray(4); var target = 0; var won = false; var started = false
     override fun layout() {
@@ -1912,7 +1912,7 @@ class EnNum(a: MainActivity) : Screen(a) {
 
 // ---------- حروف إنجليزي ----------
 class EnAbc(a: MainActivity) : Screen(a) {
-    override val title = "حروف إنجليزي"
+    override val title = "حروف إنجليزي"; override val titleKey = "t_enabc"
     val ABC = "abcdefghijklmnopqrstuvwxyz"
     val rects = ArrayList<RectF>(); val shake = FloatArray(4)
     val opt = arrayOf("a", "b", "c", "d"); var target = 0; var won = false; var started = false
@@ -2140,23 +2140,30 @@ abstract class Screen(val a: MainActivity) : View(a) {
             c.drawColor(bg)
             paint(c)
             if (title.isNotEmpty()) {
-                tp.color = K.bc(K.PURPLE_D); tp.textSize = topH * 0.4f
-                // v28: العنوان بيصغر لو طويل علشان ميدخلش تحت زرار البيت/السماعة
-                // v29: كمان الزراير اللي في الشريط اللي فوق (زي زرار الحروف/الأرقام) — العنوان ميركبش عليها
-                var half = W / 2f - (W - home.r.left) - dp(4f)
-                for (b in btns) if (b.visible && b.r.width() > 0f && b.r.bottom <= topH + 1f) { val d = if (b.r.centerX() > W / 2f) b.r.left - W / 2f else W / 2f - b.r.right; if (d > 0f) half = min(half, d - dp(6f)) }
-                val avail = half * 2f
-                if (avail > dp(40f)) { val tw = tp.measureText(title); if (tw > avail) tp.textSize = max(topH * 0.2f, tp.textSize * avail / tw) }
+                tp.color = K.bc(K.PURPLE_D); tp.textSize = topH * 0.4f; tp.textAlign = Paint.Align.CENTER
+                // أحمد 2026-12-25: العنوان كان بيتحسب في نص الشاشة رغم إن الزراير الشمال
+                // (سماعة + ودن/وضع) واخدة مكان أكتر من زرار البيت اليمين، فالمساحة المتاحة
+                // كانت بتضيق لحد ما الكبسولة تبقى بيضاوية صغيرة والاسم يطلع براها وتحت
+                // الزراير («اسامي على اسامي»). دلوقتي العنوان بيتمركز في الفراغ الفعلي بين
+                // آخر زرار شمال وأول زرار يمين في الشريط اللي فوق، وبيصغر على قد الفراغ ده.
+                var lBound = dp(4f); var rBound = W - dp(4f)
+                for (b in btns) if (b.visible && b.r.width() > 0f && b.r.top < topH && b.r.bottom <= topH + 1f) {
+                    if (b.r.centerX() < W / 2f) lBound = max(lBound, b.r.right + dp(6f)) else rBound = min(rBound, b.r.left - dp(6f))
+                }
+                if (rBound - lBound < dp(60f)) { lBound = dp(4f); rBound = W - dp(4f) }   // فراغ مستحيل: العنوان يبان كامل بدل ما يتقص
+                val avail = rBound - lBound; val tcx = (lBound + rBound) / 2f
+                run { val tw = tp.measureText(title); val fit = avail - dp(24f)
+                    if (tw > fit && fit > dp(30f)) tp.textSize = max(dp(13f), tp.textSize * fit / tw) }
                 // v56: كبسولة عنوان بيضا شبه شفافة بظل خفيف — العنوان يتقري على أي مشهد ملون
                 run {
                     val tw2 = tp.measureText(title); val pw2 = min(avail, tw2 + dp(30f)); val ph2 = topH * 0.62f
-                    val pr2 = RectF(W / 2f - pw2 / 2f, topH * 0.5f - ph2 / 2f, W / 2f + pw2 / 2f, topH * 0.5f + ph2 / 2f)
+                    val pr2 = RectF(tcx - pw2 / 2f, topH * 0.5f - ph2 / 2f, tcx + pw2 / 2f, topH * 0.5f + ph2 / 2f)
                     p.style = Paint.Style.FILL; p.color = 0x26000000
                     c.drawRoundRect(RectF(pr2.left, pr2.top + dp(3f), pr2.right, pr2.bottom + dp(3f)), ph2 / 2f, ph2 / 2f, p)
                     p.color = 0xE6FFFFFF.toInt(); c.drawRoundRect(pr2, ph2 / 2f, ph2 / 2f, p)
                     p.style = Paint.Style.STROKE; p.strokeWidth = dp(1.5f); p.color = 0xFFD8CFF0.toInt(); c.drawRoundRect(pr2, ph2 / 2f, ph2 / 2f, p); p.style = Paint.Style.FILL
                 }
-                c.drawText(title, W / 2f, topH * 0.5f - (tp.fontMetrics.ascent + tp.fontMetrics.descent) / 2f, tp)
+                c.drawText(title, tcx, topH * 0.5f - (tp.fontMetrics.ascent + tp.fontMetrics.descent) / 2f, tp)
             }
             for (b in btns) if (b.visible) drawBtn(c, b)
             paintOver(c); errTries = 0
@@ -4330,6 +4337,7 @@ object Brain {
 
 // ====================== السبورة ======================
 class Board(a: MainActivity) : Screen(a) {
+    override val title = "السبورة"; override val titleKey = "t_board"
     class Stroke(val type: Int, val color: Int, val width: Float, val mirror: Boolean, val seed: Int) {
         var pts = FloatArray(128); var n = 0
         fun add(x: Float, y: Float) { if (n + 2 > pts.size) pts = pts.copyOf(pts.size * 2); pts[n++] = x; pts[n++] = y }
@@ -4959,6 +4967,7 @@ abstract class Dress(a: MainActivity) : Screen(a) {
 
 // ====================== لبّسي العروسة ======================
 class Doll(a: MainActivity) : Dress(a) {
+    override val title = "لبّسي العروسة"; override val titleKey = "t_doll"
     override val bg = 0xFFFFEAF5.toInt()
     val SKIN = intArrayOf(0xFFFFE0C7.toInt(), 0xFFF5C9A0.toInt(), 0xFFD9A273.toInt(), 0xFF9C6B45.toInt())
     val HAIR = intArrayOf(0xFF4A2C1A.toInt(), 0xFF8B5A2B.toInt(), 0xFFF2C14E.toInt(), 0xFF1E1E1E.toInt(), 0xFFFF6FB5.toInt(), 0xFFA66CFF.toInt(), 0xFFE0662F.toInt())
@@ -5092,6 +5101,7 @@ class Doll(a: MainActivity) : Dress(a) {
 
 // ====================== زيّني الكيكة ======================
 class Cake(a: MainActivity) : Dress(a) {
+    override val title = "زيّني الكيكة"; override val titleKey = "t_cake"
     override val bg = 0xFFFFF3E6.toInt()
     val SPONGE = intArrayOf(0xFFFFB3D9.toInt(), 0xFFFFE0A3.toInt(), 0xFF8B5A2B.toInt(), 0xFFD9C4FF.toInt(), 0xFFB8E6FF.toInt(), 0xFFFFFFFF.toInt(), 0xFFC9F2B0.toInt())
     val CREAM = intArrayOf(0xFFFFFFFF.toInt(), 0xFFFF6FB5.toInt(), 0xFF5C3A1E.toInt(), 0xFFA66CFF.toInt(), 0xFFFFD43B.toInt(), 0xFF6EC6FF.toInt(), 0xFFFF3B5C.toInt())
