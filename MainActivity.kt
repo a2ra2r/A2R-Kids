@@ -8758,20 +8758,37 @@ class QGate(val s: Screen) {
 }
 
 // البطاقات المقلوبة: اقلب البطاقة، اقرا الحرف، ودوس على الصورة اللي بتبدأ بيه
+// أحمد 2026-12-26 «فيها أخطاء كتير»: زرار ودن زي باقي الألعاب، الاختيارات ما تظهرش
+// ولا تتداسش قبل ما البطاقة تتقلب، الغلط بيهز ويتعلم، وبعد غلطتين الصح بيتنوّر،
+// ومفيش نفس الحرف جولتين ورا بعض، وتعليمات اللعبة أول مرة بس مش كل جولة.
 class FlipCardsG(a: MainActivity) : Screen(a) {
     override val title = "البطاقات المقلوبة"; override val titleKey = "t_flipcards"
-    var li = 0; val ch = IntArray(3); var good = 0; var flipped = false; var flipT = 0f; var won = false; var streak = 0
+    var li = -1; val ch = IntArray(3); var good = 0; var flipped = false; var flipT = 0f; var won = false; var streak = 0
+    var missN = 0; var shakeI = -1; var shakeT = 0f; var roundId = 0; var firstRound = true
+    val tried = BooleanArray(3)
     val cardR = RectF(); val rects = ArrayList<RectF>()
-    init { deal(); later(700) { Snd.say("fc_q") } }
+    val bAsk = Btn({ c, r, b -> ring(c, r); box(c, r, K.GOLD, b.sel); emoji(c, "👂", r.centerX(), r.centerY(), min(r.width(), r.height()) * 0.55f) }) { ask() }
+    init { btns.add(bAsk); deal(); later(700) { Snd.say("fc_q") } }
+    fun ask() {
+        if (!flipped) Snd.say("fc_q")
+        else Snd.chain(listOf("fc_q", "l" + (li + 1)), G.t("دوسي على الصورة اللي بتبدأ بحرف ", "دوس على الصورة اللي بتبدأ بحرف ") + Letters.LET[li], true)
+    }
     fun deal() {
-        li = rndi(28); val l = (listOf(li) + (0 until 28).filter { it != li }.shuffled(RND).take(2)).shuffled(RND)
-        for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(li); flipped = false; flipT = 0f; won = false; invalidate()
+        roundId++
+        var nli = rndi(28); while (nli == li) nli = rndi(28); li = nli
+        val l = (listOf(li) + (0 until 28).filter { it != li }.shuffled(RND).take(2)).shuffled(RND)
+        for (i in 0 until 3) { ch[i] = l[i]; tried[i] = false }
+        good = l.indexOf(li); flipped = false; flipT = 0f; won = false; missN = 0; shakeI = -1; shakeT = 0f; invalidate()
     }
     override fun layout() {
         if (W == 0) return
+        val m = topH * 0.12f; bAsk.r.set(topH * 1.25f, m, topH * 1.25f + (topH - 2 * m) * 1.1f, topH - m)
         val cw = min(W * 0.52f, (H - topH) * 0.34f)
         cardR.set(W / 2f - cw / 2, topH + dp(24f), W / 2f + cw / 2, topH + dp(24f) + cw * 1.15f)
-        rects.clear(); val g = dp(12f); val s = (W - g * 4) / 3f; val y = H - dp(24f) - s
+        rects.clear(); val g = dp(12f)
+        // الاختيارات ما تزحمش البطاقة في الشاشات القصيرة: حجمها على قد المساحة اللي تحتها
+        val s = min((W - g * 4) / 3f, max(dp(72f), H - dp(24f) - (cardR.bottom + dp(16f))))
+        val y = H - dp(24f) - s
         for (i in 0 until 3) { val x1 = W - g - i * (s + g); rects.add(RectF(x1 - s, y, x1, y + s)) }
     }
     override fun paint(c: Canvas) {
@@ -8783,30 +8800,51 @@ class FlipCardsG(a: MainActivity) : Screen(a) {
         else { box(c, cardR, K.WHITE); label(c, Letters.LET[li], cardR.centerX(), cardR.centerY() - cardR.height() * 0.06f, cardR.height() * 0.52f, K.PINK)
             label(c, Letters.LET[li] + "َ  " + Letters.LET[li] + "ِ  " + Letters.LET[li] + "ُ", cardR.centerX(), cardR.bottom - cardR.height() * 0.14f, cardR.height() * 0.16f, K.PURPLE_D) }
         c.restore()
-        if (flipped) for (i in rects.indices) {
-            val r = rects[i]; box(c, r, if (won && i == good) 0xFFFFF1B8.toInt() else K.WHITE, won && i == good)
+        if (flipped && flipT >= 0.5f) for (i in rects.indices) {
+            val r = rects[i]; val hint = missN >= 2 && i == good && !won
+            c.save()
+            if (i == shakeI && shakeT > 0f) c.translate(sin(shakeT * 40f) * dp(6f) * shakeT, 0f)
+            box(c, r, if ((won && i == good) || hint) 0xFFFFF1B8.toInt() else K.WHITE, (won && i == good) || hint)
             val b = Img.photo(Letters.PIC[ch[i]])
             if (b != null) Img.drawCover(c, b, RectF(r.left + dp(8f), r.top + dp(8f), r.right - dp(8f), r.bottom - dp(8f)), dp(14f), p)
             else emoji(c, "⭐", r.centerX(), r.centerY(), r.height() * 0.45f)
-            if (won && i == good) label(c, Letters.WORD[ch[i]], r.centerX(), r.bottom - r.height() * 0.12f, r.height() * 0.15f, K.PURPLE_D)
+            if (tried[i] && !won) { p.style = Paint.Style.FILL; p.color = 0x66FFFFFF; c.drawRoundRect(r, dp(14f), dp(14f), p); label(c, "✖", r.right - r.width() * 0.16f, r.top + r.height() * 0.16f, r.height() * 0.2f, 0xFFE05252.toInt()) }
+            if (won && i == good) {
+                val wl = Letters.WORD[ch[i]]; val fs = r.height() * 0.15f
+                box(c, RectF(r.centerX() - wl.length * fs * 0.42f, r.bottom - r.height() * 0.24f, r.centerX() + wl.length * fs * 0.42f, r.bottom - dp(4f)), K.WHITE)
+                label(c, wl, r.centerX(), r.bottom - r.height() * 0.12f, fs, K.PURPLE_D)
+            }
+            c.restore()
         }
     }
     override fun step(dt: Float): Boolean {
-        if (flipped && flipT < 1f) { flipT = min(1f, flipT + dt * 2.4f); return true }
-        return false
+        var any = false
+        if (flipped && flipT < 1f) { flipT = min(1f, flipT + dt * 2.4f); any = true }
+        if (shakeT > 0f) { shakeT = max(0f, shakeT - dt * 2f); any = true }
+        return any
     }
     override fun touch(e: MotionEvent) {
         if (e.actionMasked != MotionEvent.ACTION_DOWN || won) return
         if (!flipped) {
-            if (cardR.contains(e.x, e.y)) { flipped = true; Snd.magic(); startAnim(); later(650) { Snd.say("l" + (li + 1)) }; invalidate() }
+            // الدوسة على البطاقة أو حواليها في النص اللي فوق بتقلبها (إيد صغيرة)
+            if (e.y > topH && e.y < cardR.bottom + dp(24f)) {
+                flipped = true; Snd.magic(); startAnim(); val id = roundId
+                later(650) { if (roundId == id && !won) Snd.say("l" + (li + 1)) }; invalidate()
+            }
             return
         }
+        if (flipT < 0.5f) return   // الاختيارات لسه ما ظهرتش، ما تتداسش
         val i = rects.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
         if (i == good) {
             won = true; streak++; Snd.ding(); Snd.say("lw" + (li + 1)); invalidate()
-            later(1300) { a.fx.celebrate(null, true, streak % 5 == 0) }
-            later(3300) { deal(); later(400) { Snd.say("fc_q") } }
-        } else { Snd.boop(); later(500) { Snd.say("l" + (li + 1)) } }
+            val id = roundId
+            later(1300) { if (roundId == id) a.fx.celebrate(null, true, streak % 5 == 0) }
+            later(3300) { if (roundId == id) { firstRound = false; deal() } }
+        } else if (!tried[i]) {
+            tried[i] = true; missN++; shakeI = i; shakeT = 1f; Snd.boop(); startAnim(); invalidate()
+            val id = roundId
+            later(700) { if (roundId == id && !won) Snd.say("l" + (li + 1)) }
+        }
     }
 }
 
