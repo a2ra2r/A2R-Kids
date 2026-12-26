@@ -5929,7 +5929,7 @@ class NewQuiz(a: MainActivity, val kind: Int) : Quiz(a) {
         // أحمد 2026-12-26: الرقم/الكلمة اللي على الشاشة بيتقالوا مع السؤال بصوت التطبيق
         when (kind) {
             2 -> Snd.chain(listOf("q_beforenum") + NumVoice.keys(num), qText, true)
-            3 -> Snd.chain(listOf("q_lastletter", "lw" + (wordI + 1)), qText, true)
+            3 -> Snd.chain(listOf("q_lastletter", Letters.wordKey(wordI)), qText, true)
             5 -> Snd.chain(listOf(if (dbl) "q_double" else "q_half") + NumVoice.keys(num), qText, true)
             6 -> Snd.chain(NumVoice.keys(mx) + listOf(arrayOf("m_plus", "m_minus", "m_in")[mop]) + NumVoice.keys(my) + listOf("q_mixmath"), qText, true)
             else -> if (Snd.has(qKey)) Snd.say(qKey) else Snd.tts(qText)
@@ -8355,6 +8355,16 @@ object Letters {
     val LET = arrayOf("أ", "ب", "ت", "ث", "ج", "ح", "خ", "د", "ذ", "ر", "ز", "س", "ش", "ص", "ض", "ط", "ظ", "ع", "غ", "ف", "ق", "ك", "ل", "م", "ن", "ه", "و", "ي")
     val PIC = arrayOf("rabbit", "duck", "apple", "fox", "camel", "horse", "sheep", "bear", "corn", "pomegranate", "giraffe", "fish", "sun", "rocket", "frog", "airplane", "envelope", "bird", "gazelle", "elephant", "cat", "dog", "lemon", "banana", "star", "gift", "flower", "pigeon")   // v30: «ي» = يمامة (كانت «إيد» وبتبدأ بـ «إ»)
     val WORD = arrayOf("أرنب", "بطة", "تفاحة", "ثعلب", "جمل", "حصان", "خروف", "دب", "ذرة", "رمانة", "زرافة", "سمكة", "شمس", "صاروخ", "ضفدع", "طيارة", "ظرف", "عصفورة", "غزالة", "فيل", "قطة", "كلب", "ليمونة", "موزة", "نجمة", "هدية", "وردة", "يمامة")
+    // أحمد 2026-12-26: «صاروخ حرف ص بينطقها صقر» — تسجيلات lw الأصلية على كلمات قديمة
+    // (ديك/ذئب/صقر/قمر/كتاب/نحلة/هدهد) وسمكة/موزة مقصوصة، والصور والكلمات اتغيّرت من غير ما الصوت يتغيّر.
+    // اللي ليه تسجيل صح موجود بيتلقط منه، والباقي (ذرة/صاروخ/قطة/هدية) مفتاح جديد lw*b
+    // بيتقال بصوت الموبايل لحد ما يتسجّل بصوت أحمد (شيت أصوات البطاقات المقلوبة).
+    fun wordKey(li: Int): String = when (li) {
+        7 -> "o_bear"; 8 -> "lw9b"; 11 -> "o_fish"; 13 -> "lw14b"; 20 -> "lw21b"
+        21 -> "lg_dog"; 23 -> "o_banana"; 24 -> "tod_star"; 25 -> "lw26b"
+        else -> "lw" + (li + 1)
+    }
+    fun sayWord(li: Int) = Snd.say(wordKey(li), fallback = WORD[li])
 }
 class LetterPics(a: MainActivity) : Quiz(a) {
     override val title = "الحروف بالصور"; override val titleKey = "t_lp"; override val firstKey = "q_lp"
@@ -8365,7 +8375,7 @@ class LetterPics(a: MainActivity) : Quiz(a) {
         val l = (listOf(li) + others((0 until 28).toList(), li, 2)).shuffled(RND); for (i in 0 until 3) ch[i] = l[i]; good = l.indexOf(li)
     }
     override fun ask() = Snd.say("l${li + 1}")
-    override fun onRight() = Snd.say("lw${li + 1}")
+    override fun onRight() = Letters.sayWord(li)
     override fun drawQ(c: Canvas, r: RectF) {
         tp.textSize = r.height() * 0.7f; tp.color = K.PINK; val fm = tp.fontMetrics; c.drawText(Letters.LET[li], r.centerX(), r.centerY() - (fm.ascent + fm.descent) / 2, tp)
         if (won) label(c, Letters.WORD[li], r.centerX(), r.bottom - r.height() * 0.1f, r.height() * 0.13f, K.PURPLE_D)
@@ -8386,7 +8396,7 @@ class FirstLetter(a: MainActivity) : Quiz(a) {
         good = l.indexOf(li)
     }
     override fun ask() = Snd.say("ar_q1")
-    override fun onRight() = Snd.say("lw${li + 1}")
+    override fun onRight() = Letters.sayWord(li)
     override fun drawQ(c: Canvas, r: RectF) = photoIn(c, Letters.PIC[li], r)
     override fun drawOpt(c: Canvas, i: Int, r: RectF) { box(c, r, K.WHITE); label(c, Letters.LET[ch[i]], r.centerX(), r.centerY(), r.height() * 0.5f, K.PURPLE_D) }
 }
@@ -8836,7 +8846,7 @@ class FlipCardsG(a: MainActivity) : Screen(a) {
         if (flipT < 0.5f) return   // الاختيارات لسه ما ظهرتش، ما تتداسش
         val i = rects.indexOfFirst { it.contains(e.x, e.y) }; if (i < 0) return
         if (i == good) {
-            won = true; streak++; Snd.ding(); Snd.say("lw" + (li + 1)); invalidate()
+            won = true; streak++; Snd.ding(); Letters.sayWord(li); invalidate()
             val id = roundId
             later(1300) { if (roundId == id) a.fx.celebrate(null, true, streak % 5 == 0) }
             later(3300) { if (roundId == id) { firstRound = false; deal() } }
@@ -8980,7 +8990,7 @@ class FishLettersG(a: MainActivity) : Screen(a) {
         val i = fishes.indexOfFirst { abs(it.x - e.x) < s * 0.55f && abs(it.y - e.y) < s * 0.42f }
         if (i < 0) return
         if (fishes[i].li == target) {
-            caught = i; streak++; Snd.water(); Snd.ding(); Snd.say("lw" + (target + 1)); invalidate()
+            caught = i; streak++; Snd.water(); Snd.ding(); Letters.sayWord(target); invalidate()
             later(1200) { a.fx.celebrate(null, true, streak % 5 == 0) }
             later(3000) { deal(); later(400) { Snd.say("l" + (target + 1)) } }
         } else { Snd.boop(); later(500) { Snd.say("l" + (target + 1)) } }
@@ -11535,6 +11545,7 @@ object Tts {
         KEYS["t_recycle"] = { "فرز التدوير" }; KEYS["rc_q"] = { G.t("الحاجة دي تترمي في أنهي صندوق؟", "الحاجة دي تترمي في أنهي صندوق؟") }
         KEYS["t_planets"] = { "رحلة الكواكب" }; KEYS["pl_q"] = { G.t("دوسي على الكوكب اللي اسمه", "دوس على الكوكب اللي اسمه") }
         KEYS["t_opposites"] = { "عكس الكلمة" }; KEYS["op_q"] = { "إيه عكس الكلمة دي؟" }
+        KEYS["lw9b"] = { "ذرة" }; KEYS["lw14b"] = { "صاروخ" }; KEYS["lw21b"] = { "قطة" }; KEYS["lw26b"] = { "هدية" }
         KEYS["t_flipcards"] = { "البطاقات المقلوبة" }; KEYS["fc_q"] = { G.t("اقلبي البطاقة واقري الحرف، وبعدين دوسي على الصورة اللي بتبدأ بيه", "اقلب البطاقة واقرا الحرف، وبعدين دوس على الصورة اللي بتبدأ بيه") }
         KEYS["t_mystery"] = { "صناديق المفاجآت" }; KEYS["my_q"] = { G.t("افتحي صندوق وشوفي السؤال اللي مستخبي جواه", "افتح صندوق وشوف السؤال اللي مستخبي جواه") }
         KEYS["t_wheel"] = { "عجلة الحروف" }; KEYS["wh_q"] = { G.t("دوّري العجلة، ولما تقف جاوبي على السؤال", "دوّر العجلة، ولما تقف جاوب على السؤال") }
@@ -12736,7 +12747,7 @@ object NQ {
     }
     fun letter(r: Random, n: Int): NQs {
         val (l, g) = idxs(r, 28, r.nextInt(28), n.coerceIn(2, 6)); val li = l[g]
-        return NQs(listOf("q_find", "l${li + 1}"), "فين حرف " + Letters.LET[li] + "؟", "", "", l.map { NAns(txt = Letters.LET[it]) }, g, "lw${li + 1}")
+        return NQs(listOf("q_find", "l${li + 1}"), "فين حرف " + Letters.LET[li] + "؟", "", "", l.map { NAns(txt = Letters.LET[it]) }, g, Letters.wordKey(li))
     }
     fun number(r: Random, n: Int, hi: Int = 10): NQs {
         val (l, g) = idxs(r, hi, r.nextInt(hi), n.coerceIn(2, 6)); val v = l[g] + 1
@@ -14347,7 +14358,7 @@ class DictationQ(a: MainActivity) : Screen(a) {
     val picR = RectF(); val slotR = ArrayList<RectF>(); val keyR = ArrayList<RectF>(); val shake = FloatArray(10)
     val bAsk = Btn({ c, r, b -> ring(c, r); box(c, r, K.GOLD, b.sel); emoji(c, "👂", r.centerX(), r.centerY(), min(r.width(), r.height()) * 0.55f) }) { ask() }
     init { order.shuffle(RND); btns.add(bAsk); newRound() }
-    fun ask() = Snd.say("lw${wi + 1}")
+    fun ask() = Letters.sayWord(wi)
     fun newRound() {
         val pool = order.filter { Letters.WORD[it].length in 2..5 }
         wi = pool[oi % pool.size]; oi++; word = Letters.WORD[wi]
